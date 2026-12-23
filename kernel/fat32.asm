@@ -213,6 +213,7 @@ fat32_parse_bpb:
 
     ; Cache partition and absolute FAT/data starts.
     mov [fat32_volume_start], rdi
+    mov eax, [fat32_total_sectors]
     mov [fat32_volume_sectors], rax
     mov rax, rdi
     add rax, [fat32_reserved]
