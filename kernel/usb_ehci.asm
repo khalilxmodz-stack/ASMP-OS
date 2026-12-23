@@ -429,13 +429,10 @@ usb_ehci_enumerate:
     loop .release_delay
 
     mov eax, [r15 + r14 * 4]
+    ; On standard EHCI controllers, a port that enabled after reset is high-speed.
+    ; Full/low-speed devices remain disabled and must be handed to a companion.
     test eax, 0x00000004
-    jz .enum_next
-    mov edx, eax
-    shr edx, 26              ; EHCI PORTSC Port Speed field is bits 26..27
-    and edx, 3
-    cmp edx, 2
-    jne .route_companion
+    jz .route_companion
     inc qword [ehci_highspeed_count]
     lea rdi, [msg_ehci_highspeed]
     call screen_print
