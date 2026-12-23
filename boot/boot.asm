@@ -60,8 +60,8 @@ _start:
     mov [pdpt_table], eax
 
     mov edi, page_directory
-    xor eax, eax
-    mov edx, 0x00000083
+    mov eax, 0x00000083       ; P | RW | PS in low dword of each 2 MiB PDE
+    xor edx, edx              ; high dword begins at physical address zero
     mov ecx, 512
 .map_pages:
     mov [edi], eax
