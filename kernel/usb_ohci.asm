@@ -15,8 +15,6 @@ usb_ohci_init:
     mov r12, rdi
     test r12, r12
     jz .failed
-    cmp r12, 0x40000000
-    jae .failed
     test r12, 0xFFF
     jnz .failed
 
