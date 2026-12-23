@@ -23,7 +23,7 @@ ASM_SOURCES := \
     kernel/usb_ehci.asm \
     kernel/usb_msc.asm \
     kernel/blockdev.asm \
-    kernel/fat32.asm \\
+    kernel/fat32.asm \
     kernel/nasm_vm.asm
 OBJECTS := $(patsubst %.asm,$(BUILD)/%.o,$(ASM_SOURCES))
 
