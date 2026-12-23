@@ -6,6 +6,7 @@ section .text
  global blockdev_read
  global blockdev_write
  global blockdev_present
+ global blockdev_get_sector_count
 
 ; Register one sector device. RDI=read callback, RSI=write callback,
 ; RDX=sector count, ECX=bytes per sector. Only 512-byte sectors accepted.
@@ -84,6 +85,11 @@ blockdev_write:
 
 blockdev_present:
     movzx eax, byte [block_present]
+    ret
+
+; Return registered device capacity in sectors (RAX).
+blockdev_get_sector_count:
+    mov rax, [block_sector_count]
     ret
 
 section .bss
