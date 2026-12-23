@@ -16,8 +16,9 @@
 - Shell commands: `help`, `clear`, `ls`, `cat`, `edit`, `run`, `usb`, `about`.
 - PCI discovery for UHCI/OHCI (USB 1.x) and EHCI (USB 2.0); EHCI has an initial asynchronous QH/qTD control/bulk path and high-speed root-port enumeration.
 - USB Mass Storage BOT CBW/data/CSW path, SCSI INQUIRY/READ CAPACITY and READ(10)/WRITE(10) sector callbacks for one EHCI high-speed device.
-- 512-byte block-device callback interface and FAT32 BPB validation / cluster-to-LBA calculations.
-- ASMP Editor remains a small text editor. F2 saves to RAMFS; F5 calls a built-in NASM-syntax subset assembler and safe x86-64 VM directly (no shell script).
+- 512-byte USB block-device layer with EHCI BOT, SCSI capacity and sector callbacks.
+- FAT32 superfloppy/MBR mount, FAT-chain traversal and root-directory 8.3 file create/read/write for files up to 4096 bytes.
+- ASMP Editor F2 saves to mounted USB FAT32, falling back to temporary RAMFS when no FAT32 volume is mounted. F5 calls a built-in NASM-syntax subset assembler and safe x86-64 VM directly (no shell script).
 - A real NASM host-side build script compiles standalone .asm sources to flat binaries.
 
 ## Important limitations
@@ -26,9 +27,9 @@
 
 EHCI now has an initial asynchronous control/bulk transfer path. It resets direct high-speed root ports, reads device/configuration descriptors, searches for a Mass Storage BOT interface, and attempts SCSI INQUIRY/READ CAPACITY before registering sector callbacks. QEMU CI includes a disposable EHCI mass-storage test image. UHCI/OHCI still initialize idle schedules and receive EHCI full/low-speed companion handoff; their own enumeration and transfer backends are not implemented. Hub support, BOT reset recovery, multi-device handling and hardware recovery remain incomplete.
 
-EHCI sector reads/writes are an experimental first implementation and are not yet validated on physical flash drives. USB 1.x Mass Storage via UHCI/OHCI is not implemented. FAT32 directory/file operations are incomplete, so ASMP Editor still saves to volatile RAMFS. Do not use this prototype to write to important USB media. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
+EHCI sector reads/writes and FAT32 root-file operations are experimental and have only been exercised against a QEMU USB mass-storage image. USB 1.x Mass Storage via UHCI/OHCI is not implemented. FAT32 currently supports root-directory 8.3 names only, without subdirectories or long filenames. Physical flash-drive compatibility is not yet validated; do not use important USB media with this prototype. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
 
-The host-controller bring-up currently assumes controller registers and DMA pages are identity-mapped below the first GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff, endpoint enumeration, transfer error recovery, MBR/GPT partition selection, FAT directory traversal and FAT cluster allocation remain unfinished.
+The host-controller bring-up currently assumes controller registers and DMA pages are identity-mapped below the first GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff, transfer recovery, hubs and USB hotplug remain unfinished. FAT32 MBR partition selection, root directory traversal and cluster allocation are implemented; GPT, subdirectories and long filenames are not supported.
 
 ### NASM and the editor
 
@@ -71,7 +72,7 @@ help
 edit hello.asm
 ```
 
-Type the ASM-Lite example in [docs/ASM-LITE.md](docs/ASM-LITE.md). F2 saves to RAMFS, F5 runs ASM-Lite, and ESC returns to the shell. Saved files disappear on reboot.
+Type the ASM-Lite example in [docs/ASM-LITE.md](docs/ASM-LITE.md). F2 saves to the mounted USB FAT32 root directory when available (8.3 names, up to 4 KiB); without a supported FAT32 volume it falls back to RAMFS. F5 runs the built-in NASM-syntax subset, and ESC returns to the shell.
 
 ## Architecture and development notes
 
@@ -85,7 +86,7 @@ Type the ASM-Lite example in [docs/ASM-LITE.md](docs/ASM-LITE.md). F2 saves to R
 1. Add TSS/IST stacks, page-fault CR2 reporting and improved exception diagnostics.
 2. Add USB control/bulk transfer schedules, port reset and device enumeration for UHCI/OHCI/EHCI.
 3. Implement USB Mass Storage BOT transport, SCSI capacity/read/write and block-device registration.
-4. Complete MBR/GPT plus FAT32 directory/file read/write and connect editor F2 to the mounted volume.
+4. Add FAT32 subdirectories, VFAT long filenames, directory expansion, recovery and broader physical USB testing.
 5. Port NASM as a standalone ASMP application and add a safe executable loader; then replace ASM-Lite F5.
 6. Add keyboard layouts and a full terminal line editor.
 

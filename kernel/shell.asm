@@ -245,13 +245,13 @@ msg_help:
     db 'Commands:',10
     db '  help          show this help',10
     db '  clear         clear the screen',10
-    db '  ls            list RAM files',10
+    db '  ls            list USB FAT32 and RAM files',10
     db '  cat NAME      print a file',10
     db '  edit NAME     open ASMP Editor',10
     db '  run NAME      assemble and run supported NASM subset',10
     db '  usb           scan and initialize USB host controllers',10
     db '  about         system information',10
-    db 'Editor: F2 saves to RAM; F5 assembles and runs the built-in NASM subset.',10,0
+    db 'Editor: F2 saves to USB FAT32 when mounted (else RAMFS); F5 runs NASM subset.',10,0
 msg_unknown: db 'Unknown command. Type help.',10,0
 msg_usage_cat: db 'Usage: cat NAME',10,0
 msg_usage_edit: db 'Usage: edit NAME',10,0
@@ -259,7 +259,7 @@ msg_usage_run: db 'Usage: run NAME',10,0
 msg_file_missing: db 'File not found.',10,0
 msg_about:
     db 'ASMP-OS x86_64 / NASM kernel prototype',10
-    db 'RAMFS is temporary. USB storage writes are not implemented.',10,0
+    db 'USB EHCI block disk + FAT32 root file read/write; RAMFS remains fallback.',10,0
 section .bss
 align 16
 shell_input: resb 128

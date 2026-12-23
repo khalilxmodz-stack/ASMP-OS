@@ -1,36 +1,28 @@
-# USB storage development status
+# USB storage and FAT32 status
 
-## Controller backends
+## USB controller and block-device path
 
-PCI discovery recognizes UHCI/OHCI (USB 1.x) and EHCI (USB 2.0).
+PCI discovery recognizes UHCI/OHCI (USB 1.x) and EHCI (USB 2.0). The current mass-storage path enumerates one directly attached high-speed EHCI device, finds a USB Mass Storage / SCSI transparent / Bulk-Only interface, performs BOT CBW/data/CSW transfers, and executes SCSI INQUIRY, READ CAPACITY, READ(10), and WRITE(10).
 
-- UHCI/OHCI: controller reset and an idle DMA schedule are initialized; EHCI can hand full/low-speed ports to companion controllers. Device enumeration and control/bulk transactions for these two backends are not implemented yet.
-- EHCI: an asynchronous QH schedule, qTD control transfer and qTD bulk transfer path is present. Direct high-speed root ports are reset and enumerated. Full/low-speed devices are handed to companions.
+The block-device layer exposes checked 512-byte sector reads and writes. It validates LBA ranges against the registered device capacity. UHCI/OHCI enumeration and transfers, hubs, multiple devices, BOT reset recovery, and broad hardware recovery are not implemented.
 
-The current EHCI backend assumes identity-mapped MMIO and DMA below 4 GiB, one direct high-speed device, no hubs, and a legacy PCI controller visible through configuration mechanism #1. The single async QH is paused while software rebuilds its overlay, then resumed before waiting for completion. EHCI BIOS ownership handoff, companion enumeration, hub routing and broad hardware recovery are outstanding.
+The EHCI implementation assumes identity-mapped controller registers and DMA below 4 GiB, one direct high-speed device, and a legacy PCI controller visible through configuration mechanism #1. EHCI BIOS ownership handoff and physical-device testing remain outstanding.
 
-## EHCI enumeration
+## FAT32 mount and files
 
-The current root-port path:
-1. Detects connected EHCI root ports and powers/resets them.
-2. Requests the first eight bytes of the device descriptor.
-3. Assigns a USB address.
-4. Reads the 18-byte device descriptor and configuration descriptor.
-5. Searches for class 08h / subclass 06h / protocol 50h (Mass Storage / SCSI transparent / BOT).
-6. Sets the device configuration and passes bulk endpoint addresses/max-packet sizes to the MSC layer.
+After the USB block device is registered, ASMP-OS tries to mount a FAT32 volume:
+- It accepts a FAT32 superfloppy (BPB at LBA 0) or the first valid primary MBR partition of type 0x0B or 0x0C.
+- It validates the 512-byte sector size, sectors per cluster, reserved sectors, FAT count/size, total sectors, root cluster and FAT capacity.
+- It reads and updates all FAT copies, follows root-directory cluster chains, allocates clusters, and updates file directory entries.
+- File names currently use the root directory and uppercase 8.3 short names only. Subdirectories and VFAT long filenames are not yet supported.
+- The editor is limited to 4096 bytes per file. F2 writes to FAT32 when mounted; otherwise it saves to temporary RAMFS. File reads check FAT32 first, then RAMFS. `ls` lists both sources.
 
-Only one configuration and one direct high-speed Mass Storage device are handled. No hub traversal or alternate interface selection is implemented.
+Writes use a copy-on-write sequence: allocate a fresh chain, write data sectors, update the directory entry, then release the previous chain. The FSInfo free-count is marked unknown after allocation so it is not left stale. A transport error while updating the directory entry may leave allocated clusters behind; the filesystem is still experimental.
 
-## Mass Storage and block-device path
+## CI tests and safety
 
-`usb_msc.asm` sends BOT CBW, optional data and CSW stages through EHCI bulk endpoints. It validates CSW signature/tag/status and sends SCSI TEST UNIT READY, INQUIRY and READ CAPACITY before registering the disk with `blockdev.asm`.
+CI creates a disposable 64 MiB FAT32 image, attaches it to QEMU as an EHCI USB Mass Storage device, mounts it, creates `ASMPTEST.TXT`, reads it back in the kernel and compares the bytes. The workflow then reads the file back with host mtools to verify persistence in the disk image.
 
-The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. Before registration, attach validates the READ CAPACITY block size and performs a non-destructive READ(10) of LBA 0. In CI builds only, a disposable QEMU image also receives a WRITE(10) to LBA 1 followed by READ(10) and a byte-for-byte comparison. The normal build never writes a boot-time test pattern to a physical flash drive. The QEMU job checks sector reads, the CI-only write/readback, and 512-byte block-device registration. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
+This verifies the QEMU virtual device and the FAT32 file path; it does not prove compatibility with every physical flash drive or host controller. Do not use this experimental build with important USB data until it has been tested on a spare drive and filesystem consistency has been checked.
 
-The QEMU CI job creates a disposable 64 MiB raw disk and attaches it to an emulated EHCI controller. A passing QEMU test checks a virtual device, not all physical USB controllers or flash drives.
-
-## FAT32 and editor persistence
-
-`fat32.asm` currently validates the BPB and computes cluster-to-LBA mappings only. Partition selection, FAT chain walking, directory traversal, file creation/update, allocation, flush and recovery are not implemented. The editor's F2 key therefore still writes to RAMFS, not the USB disk.
-
-Do not use this build to write to important flash-drive data until physical-device tests and filesystem consistency tests are complete.
+FAT32 partition selection, root-directory operations and cluster allocation are implemented, but automatic partition formatting, subdirectories, LFN, journaling, fsck, USB 1.x Mass Storage and USB hotplug are not implemented.

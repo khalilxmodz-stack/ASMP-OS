@@ -16,7 +16,7 @@ jobs:
       - name: Install NASM, GRUB, QEMU and ISO tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm grub-pc-bin xorriso mtools qemu-system-x86
+          sudo apt-get install -y nasm grub-pc-bin xorriso mtools dosfstools qemu-system-x86
       - name: Build kernel and bootable ISO
         run: make clean iso NASMFLAGS="-f elf64 -g -F dwarf -DASMP_DEBUGCON -DASMP_NASM_AUTOTEST -DASMP_USB_AUTOTEST"
       - name: Validate Multiboot2 kernel
@@ -25,8 +25,10 @@ jobs:
         run: |
           chmod +x tools/asmp-nasm-build.sh
           tools/asmp-nasm-build.sh examples/nasm_smoke.asm build/nasm_smoke.bin
-      - name: Prepare disposable USB mass-storage image
-        run: truncate -s 64M build/usb-test.img
+      - name: Prepare disposable FAT32 USB mass-storage image
+        run: |
+          truncate -s 64M build/usb-test.img
+          mkfs.fat -F 32 -n ASMPUSB build/usb-test.img
       - name: QEMU boot, built-in NASM and EHCI storage smoke tests
         shell: bash
         run: |
@@ -54,8 +56,12 @@ jobs:
           grep -q "ASMP NASM-subset: assembled" build/qemu-debug.log
           grep -q "RAX = 0x0000000000000062" build/qemu-debug.log
           grep -q "MSC: READ(10) sector 0 verification passed" build/qemu-debug.log
-          grep -q "MSC: disposable WRITE(10)/READ(10) compare passed" build/qemu-debug.log
+          grep -q "FAT32: volume mounted over USB block device" build/qemu-debug.log
+          grep -q "FAT32: file create/write/read/compare passed" build/qemu-debug.log
           grep -q "USB Mass Storage: SCSI disk registered" build/qemu-debug.log
+          mdir -i build/usb-test.img ::/ASMPTEST.TXT
+          mcopy -i build/usb-test.img ::/ASMPTEST.TXT build/asmp-fat32-readback.txt
+          grep -q "ASMP-OS FAT32 persistence test" build/asmp-fat32-readback.txt
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
