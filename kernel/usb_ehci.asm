@@ -432,7 +432,7 @@ usb_ehci_enumerate:
     test eax, 0x00000004
     jz .enum_next
     mov edx, eax
-    shr edx, 10
+    shr edx, 26              ; EHCI PORTSC Port Speed field is bits 26..27
     and edx, 3
     cmp edx, 2
     jne .route_companion
