@@ -1,0 +1,31 @@
+name: Build ASMP-OS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install NASM and GRUB ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nasm grub-pc-bin xorriso mtools
+      - name: Build kernel and ISO
+        run: make clean iso
+      - name: Validate Multiboot2 kernel
+        run: grub-file --is-x86-multiboot2 build/asmp-kernel.elf
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: asmp-os-x86_64
+          path: |
+            build/asmp-os.iso
+            build/asmp-kernel.elf
+          if-no-files-found: error
