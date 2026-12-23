@@ -38,6 +38,8 @@ blockdev_read:
     jne .read_bad
     test rsi, rsi
     jz .read_bad
+    test rdx, rdx
+    jz .read_bad
     mov rax, rdi
     add rax, rsi
     jc .read_bad
@@ -61,6 +63,8 @@ blockdev_write:
     cmp byte [block_present], 1
     jne .write_bad
     test rsi, rsi
+    jz .write_bad
+    test rdx, rdx
     jz .write_bad
     mov rax, rdi
     add rax, rsi

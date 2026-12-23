@@ -105,9 +105,11 @@ fat32_cluster_lba:
     mov ecx, [fat32_sectors_per_cluster]
     imul rax, rcx
     jo .cluster_bad
-    add rax, [fat32_data_lba]
+    mov edx, [fat32_data_lba]
+    add rax, rdx
     jc .cluster_bad
-    cmp rax, [fat32_total_sectors]
+    mov edx, [fat32_total_sectors]
+    cmp rax, rdx
     jae .cluster_bad
     ret
 .cluster_bad:

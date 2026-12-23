@@ -14,7 +14,13 @@ msc_build_cbw:
     jz .bad
     test r9, r9
     jz .bad
+    test r10b, r10b
+    jz .bad
     cmp r10b, 16
+    ja .bad
+    test cl, 0x7F             ; only the BOT direction bit is defined here
+    jnz .bad
+    cmp r8b, 15
     ja .bad
     mov rbx, rdi
     mov dword [rbx + 0], 0x43425355
@@ -66,6 +72,12 @@ msc_build_rw10:
     jz .rw_bad
     test edx, edx
     jz .rw_bad
+    cmp edx, 0xFFFF
+    ja .rw_bad
+    mov rax, rsi
+    shr rax, 32
+    test eax, eax
+    jnz .rw_bad
     mov byte [rdi + 0], 0x28
     test ecx, ecx
     jz .rw_opcode_ready
