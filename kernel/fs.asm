@@ -12,6 +12,10 @@ section .text
  global fs_cat
  extern screen_print
  extern screen_putc
+extern fat32_is_mounted
+extern fat32_read_file
+extern fat32_write_file
+extern fat32_list
 
 fs_init:
     lea rdi, [fs_used]
@@ -30,6 +34,15 @@ fs_write:
     mov r12, rdi
     mov r13, rsi
     mov r14, rdx
+    call fat32_is_mounted
+    test eax, eax
+    jz .write_ramfs
+    mov rdi, r12
+    mov rsi, r13
+    mov rdx, r14
+    call fat32_write_file
+    jmp .write_done
+.write_ramfs:
     cmp r14, FS_DATA_LEN
     ja .write_fail
     test r12, r12
@@ -93,21 +106,33 @@ fs_read:
     push rbx
     push r12
     push r13
-    mov r12, rsi
+    mov r12, rdi               ; filename
+    mov r13, rsi               ; output buffer
+    call fat32_is_mounted
+    test eax, eax
+    jz .read_ramfs
+    mov rdi, r12
+    mov rsi, r13
+    call fat32_read_file
+    cmp rax, -1
+    jne .read_done
+.read_ramfs:
+    mov rdi, r12
     call fs_find
     cmp eax, -1
     je .read_fail
     mov ebx, eax
-    lea rdx, [fs_sizes]
-    mov r13, [rdx + rbx * 8]
+    mov rax, [fs_sizes + rbx * 8]
+    cmp rax, FS_DATA_LEN
+    ja .read_fail
     mov rdx, rbx
     shl rdx, 12
     lea rsi, [fs_data + rdx]
-    mov rdi, r12
-    mov rcx, r13
+    mov rdi, r13
+    mov rcx, [fs_sizes + rbx * 8]
     cld
     rep movsb
-    mov rax, r13
+    mov rax, [fs_sizes + rbx * 8]
     jmp .read_done
 .read_fail:
     mov rax, -1
@@ -160,6 +185,13 @@ fs_find:
 
 fs_list:
     push rbx
+    call fat32_is_mounted
+    test eax, eax
+    jz .list_ram
+    lea rdi, [msg_usb_files]
+    call screen_print
+    call fat32_list
+.list_ram:
     xor ebx, ebx
 .list_loop:
     cmp ebx, FS_MAX_FILES
@@ -203,6 +235,7 @@ fs_cat:
 
 section .rodata
 msg_file_missing: db 'File not found.',10,0
+msg_usb_files: db 'USB FAT32 root files:',10,0
 section .bss
 align 16
 fs_used: resb FS_MAX_FILES

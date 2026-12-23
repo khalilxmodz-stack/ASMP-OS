@@ -11,6 +11,7 @@ section .text
  extern fs_read
  extern fs_write
  extern nasm_compile_run
+extern fat32_is_mounted
 
 editor_open:
     push rbx
@@ -102,6 +103,13 @@ editor_open:
     call fs_write
     test eax, eax
     jnz .save_failed
+    call fat32_is_mounted
+    test eax, eax
+    jz .saved_ramfs
+    lea rdi, [msg_saved_usb]
+    call screen_print
+    jmp .editor_loop
+.saved_ramfs:
     lea rdi, [msg_saved]
     call screen_print
     jmp .editor_loop
@@ -135,8 +143,9 @@ editor_draw_header:
 section .rodata
 msg_editor_title: db 'ASMP Editor  |  ',0
 msg_editor_keys: db 'F2 Save  F5 NASM Assemble+Run  ESC Exit',10,'----------------------------------------',10,0
-msg_saved: db 10,'[Saved in RAM file system]',10,0
-msg_save_failed: db 10,'[RAM save failed: file system full or invalid name]',10,0
+msg_saved: db 10,'[Saved in temporary RAMFS]',10,0
+msg_saved_usb: db 10,'[Saved to USB FAT32]',10,0
+msg_save_failed: db 10,'[Save failed: disk full, invalid 8.3 name, or I/O error]',10,0
 section .bss
 align 16
 editor_filename: resb 32
