@@ -16,7 +16,14 @@ ASM_SOURCES := \
     kernel/runner.asm \
     kernel/editor.asm \
     kernel/shell.asm \
-    kernel/usb.asm
+    kernel/usb.asm \
+    kernel/exceptions.asm \
+    kernel/usb_uhci.asm \
+    kernel/usb_ohci.asm \
+    kernel/usb_ehci.asm \
+    kernel/usb_msc.asm \
+    kernel/blockdev.asm \
+    kernel/fat32.asm
 OBJECTS := $(patsubst %.asm,$(BUILD)/%.o,$(ASM_SOURCES))
 
 .PHONY: all kernel iso clean check
