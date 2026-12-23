@@ -47,6 +47,10 @@ _start:
     add edi, 8
     loop .map_pages
 
+    ; Load the physical address of the top-level page table before enabling paging.
+    mov eax, pml4_table
+    mov cr3, eax
+
     mov eax, cr4
     or eax, 1 << 5
     mov cr4, eax
