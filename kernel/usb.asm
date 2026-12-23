@@ -8,6 +8,7 @@ section .text
  extern usb_uhci_init
  extern usb_ohci_init
  extern usb_ehci_init
+ extern usb_ehci_enumerate
  extern screen_print
  extern screen_print_hex64
  extern screen_putc
@@ -105,6 +106,11 @@ usb_init:
     cmp r12d, 256
     jb .bus_loop
 
+    ; Enumerate high-speed devices after controller discovery is complete.
+    cmp qword [usb_ehci_started], 0
+    je .no_ehci_enumeration
+    call usb_ehci_enumerate
+.no_ehci_enumeration:
     pop r15
     pop r14
     pop r13
