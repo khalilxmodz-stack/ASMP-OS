@@ -639,7 +639,7 @@ section .rodata
 ehci_connected_message: db 'EHCI: root-port enumeration started.',10,0
 
 section .bss
-align 8
+alignb 8
 ehci_operational_base: resq 1
 ehci_port_count:       resd 1
 ehci_legacy_cap_ptr:   resd 1
@@ -653,19 +653,19 @@ ehci_msc_out:          resb 1
 ehci_msc_in_mps:       resd 1
 ehci_msc_out_mps:      resd 1
 
-align 4096
+alignb 4096
 ehci_setup_dma:        resb 8
-align 4096
+alignb 4096
 ehci_enum_buffer:      resb 4096
-align 4096
+alignb 4096
 ehci_config_buffer:    resb 4096
-align 32
+alignb 32
 ehci_async_qh:         resb 64
-align 32
+alignb 32
 ehci_td_setup:         resb 32
-align 32
+alignb 32
 ehci_td_data:          resb 32
-align 32
+alignb 32
 ehci_td_status:        resb 32
-align 32
+alignb 32
 ehci_td_bulk:          resb 32

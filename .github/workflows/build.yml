@@ -46,6 +46,9 @@ jobs:
             cat build/qemu-debug.log || true
             exit 1
           fi
+          echo "===== QEMU debug console ====="
+          cat build/qemu-debug.log || true
+          echo "===== end QEMU debug console ====="
           grep -q "ASMP-OS" build/qemu-debug.log
           grep -q "ASMP>" build/qemu-debug.log
           grep -q "ASMP NASM-subset: assembled" build/qemu-debug.log

@@ -434,7 +434,7 @@ section .rodata
 msc_attached_message: db 'USB Mass Storage: SCSI disk registered (512-byte sectors).',10,0
 
 section .bss
-align 8
+alignb 8
 msc_device_address: resb 1
 msc_bulk_in_ep:     resb 1
 msc_bulk_out_ep:    resb 1
@@ -447,11 +447,11 @@ msc_current_tag:    resd 1
 msc_residue:        resd 1
 msc_sector_count:   resq 1
 
-align 4096
+alignb 4096
 msc_cbw_dma:        resb 512
-align 4096
+alignb 4096
 msc_csw_dma:        resb 512
-align 4096
+alignb 4096
 msc_data_dma:       resb 4096
-align 16
+alignb 16
 msc_cdb:            resb 16

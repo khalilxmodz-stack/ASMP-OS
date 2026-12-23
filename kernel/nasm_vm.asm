@@ -643,7 +643,7 @@ nasm_selftest_source:
     db '    ret',10,0
 
 section .bss
-align 16
+alignb 16
 nasm_source_buffer: resb 4097
 nasm_binary: resb 4096
 vm_rax: resq 1
