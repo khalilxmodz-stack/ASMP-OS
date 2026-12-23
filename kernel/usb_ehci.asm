@@ -4,6 +4,7 @@ default rel
 extern pmm_alloc_page
 extern msc_ehci_attach
 extern screen_print
+extern screen_print_hex64
 
 section .text
  global usb_ehci_init
@@ -109,6 +110,7 @@ usb_ehci_init:
 ehci_qtd_set_buffers:
     push rbx
     push r12
+    cld
     mov rbx, rdi
     mov r12, rsi
     mov eax, esi
@@ -124,6 +126,51 @@ ehci_qtd_set_buffers:
     loop .fill_page
     pop r12
     pop rbx
+    ret
+
+; Pause the async schedule before changing the singleton queue head.
+; Returns EAX=0 when USBSTS.AsyncScheduleStatus becomes zero.
+ehci_async_pause:
+    mov rax, [ehci_operational_base]
+    test rax, rax
+    jz .pause_bad
+    mov ecx, [rax]
+    and ecx, 0xFFFFFFDF
+    mov [rax], ecx
+    mov ecx, 0x200000
+.pause_wait:
+    mov edx, [rax + 4]
+    test edx, 0x00008000
+    jz .pause_ok
+    pause
+    loop .pause_wait
+.pause_bad:
+    mov eax, -1
+    ret
+.pause_ok:
+    xor eax, eax
+    ret
+
+; Resume the async schedule and wait for USBSTS.AsyncScheduleStatus=1.
+ehci_async_resume:
+    mov rax, [ehci_operational_base]
+    test rax, rax
+    jz .resume_bad
+    mov ecx, [rax]
+    or ecx, 0x00000020
+    mov [rax], ecx
+    mov ecx, 0x200000
+.resume_wait:
+    mov edx, [rax + 4]
+    test edx, 0x00008000
+    jnz .resume_ok
+    pause
+    loop .resume_wait
+.resume_bad:
+    mov eax, -1
+    ret
+.resume_ok:
+    xor eax, eax
     ret
 
 ; Poll the last qTD token in the shared transfer queue.
@@ -243,6 +290,11 @@ usb_ehci_control_transfer:
 .status_ready:
     mov [ehci_td_status + 8], eax
 
+    ; Stop the schedule before modifying the live singleton QH.
+    call ehci_async_pause
+    test eax, eax
+    jnz .control_bad
+
     ; Program QH endpoint characteristics and overlay.
     lea rax, [ehci_async_qh]
     mov edx, eax
@@ -263,7 +315,6 @@ usb_ehci_control_transfer:
     or eax, 0x08000000         ; control endpoint flag for FS/LS
 .control_epchar_ready:
     or eax, 0x00008000         ; head-of-reclamation QH
-    or eax, 0x00008000         ; head-of-reclamation QH
     mov [ehci_async_qh + 4], eax
     mov dword [ehci_async_qh + 8], 0x40000000
     lea eax, [ehci_td_setup]
@@ -271,6 +322,10 @@ usb_ehci_control_transfer:
     mov dword [ehci_async_qh + 20], 1
     mov dword [ehci_async_qh + 24], 0
     mov dword [ehci_async_qh + 28], 0
+
+    call ehci_async_resume
+    test eax, eax
+    jnz .control_bad
 
     ; Wait for the status stage to complete.
     lea rdi, [ehci_td_status + 8]
@@ -309,6 +364,8 @@ usb_ehci_bulk_transfer:
     ja .bulk_bad
     test r14d, r14d
     jz .bulk_bad
+    cmp r14d, 0x07FF
+    ja .bulk_bad
 
     lea rdi, [ehci_td_bulk]
     xor eax, eax
@@ -334,6 +391,11 @@ usb_ehci_bulk_transfer:
     mov edx, ebx
     call ehci_qtd_set_buffers
 
+    ; Stop the schedule before modifying the live singleton QH.
+    call ehci_async_pause
+    test eax, eax
+    jnz .bulk_bad
+
     ; Bulk endpoint QH, high-speed direct root-port device.
     lea rax, [ehci_async_qh]
     mov edx, eax
@@ -347,6 +409,7 @@ usb_ehci_bulk_transfer:
     or eax, edx
     or eax, 0x00004000
     or eax, 0x00002000         ; high-speed
+    or eax, 0x00008000         ; head-of-reclamation QH
     mov edx, r14d
     shl edx, 16
     or eax, edx
@@ -356,6 +419,11 @@ usb_ehci_bulk_transfer:
     mov [ehci_async_qh + 16], eax
     mov dword [ehci_async_qh + 20], 1
     mov dword [ehci_async_qh + 24], 0
+    mov dword [ehci_async_qh + 28], 0
+
+    call ehci_async_resume
+    test eax, eax
+    jnz .bulk_bad
 
     lea rdi, [ehci_td_bulk + 8]
     call ehci_wait_qtd
@@ -368,6 +436,16 @@ usb_ehci_bulk_transfer:
     mov eax, -1
     xor edx, edx
 .bulk_done:
+    test eax, eax
+    jz .bulk_return
+    mov ebx, eax
+    lea rdi, [msg_ehci_bulk_error]
+    call screen_print
+    mov eax, [ehci_td_bulk + 8]
+    call screen_print_hex64
+    mov eax, ebx
+    xor edx, edx
+.bulk_return:
     pop r15
     pop r14
     pop r13
@@ -668,6 +746,7 @@ msg_ehci_config_descriptor: db 'EHCI: configuration descriptor read.',10,0
 msg_ehci_msc_found: db 'EHCI: BOT Mass Storage interface found.',10,0
 msg_ehci_msc_attached: db 'EHCI: Mass Storage disk registered.',10,0
 msg_ehci_msc_attach_failed: db 'EHCI: Mass Storage attach failed.',10,0
+msg_ehci_bulk_error: db 'EHCI: bulk qTD error token: ',0
 
 section .bss
 alignb 8

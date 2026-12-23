@@ -7,7 +7,7 @@ PCI discovery recognizes UHCI/OHCI (USB 1.x) and EHCI (USB 2.0).
 - UHCI/OHCI: controller reset and an idle DMA schedule are initialized; EHCI can hand full/low-speed ports to companion controllers. Device enumeration and control/bulk transactions for these two backends are not implemented yet.
 - EHCI: an asynchronous QH schedule, qTD control transfer and qTD bulk transfer path is present. Direct high-speed root ports are reset and enumerated. Full/low-speed devices are handed to companions.
 
-The current EHCI backend assumes identity-mapped MMIO and DMA below 4 GiB, one direct high-speed device, no hubs, and a legacy PCI controller visible through configuration mechanism #1. EHCI BIOS ownership handoff, companion enumeration, hub routing and broad hardware recovery are outstanding.
+The current EHCI backend assumes identity-mapped MMIO and DMA below 4 GiB, one direct high-speed device, no hubs, and a legacy PCI controller visible through configuration mechanism #1. The single async QH is paused while software rebuilds its overlay, then resumed before waiting for completion. EHCI BIOS ownership handoff, companion enumeration, hub routing and broad hardware recovery are outstanding.
 
 ## EHCI enumeration
 
@@ -25,7 +25,7 @@ Only one configuration and one direct high-speed Mass Storage device are handled
 
 `usb_msc.asm` sends BOT CBW, optional data and CSW stages through EHCI bulk endpoints. It validates CSW signature/tag/status and sends SCSI TEST UNIT READY, INQUIRY and READ CAPACITY before registering the disk with `blockdev.asm`.
 
-The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. A successful attach registers 512-byte sectors with the checked block-device layer. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
+The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. Before registration, attach validates the READ CAPACITY block size and performs a non-destructive READ(10) of LBA 0. The QEMU job checks this first sector read and then checks 512-byte block-device registration. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
 
 The QEMU CI job creates a disposable 64 MiB raw disk and attaches it to an emulated EHCI controller. A passing QEMU test checks a virtual device, not all physical USB controllers or flash drives.
 

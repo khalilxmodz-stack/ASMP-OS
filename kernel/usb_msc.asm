@@ -158,7 +158,7 @@ msc_ehci_attach:
     xor r8d, r8d
     call msc_bot_command
     test eax, eax
-    jnz .attach_bad
+    jnz .attach_tur_failed
 
     ; INQUIRY (36 bytes).
     mov byte [msc_cdb], 0x12
@@ -170,7 +170,7 @@ msc_ehci_attach:
     mov r8d, 1
     call msc_bot_command
     test eax, eax
-    jnz .attach_bad
+    jnz .attach_inquiry_failed
 
     ; READ CAPACITY(10), response fields are big-endian.
     lea rdi, [msc_cdb]
@@ -185,28 +185,61 @@ msc_ehci_attach:
     mov r8d, 1
     call msc_bot_command
     test eax, eax
-    jnz .attach_bad
+    jnz .attach_capacity_failed
+    mov eax, [msc_data_dma + 4]
+    bswap eax
+    cmp eax, 512
+    jne .attach_capacity_failed
     mov eax, [msc_data_dma]
     bswap eax
     cmp eax, 0xFFFFFFFE
-    ja .attach_bad
+    ja .attach_capacity_failed
     inc rax
     test rax, rax
-    jz .attach_bad
+    jz .attach_capacity_failed
     mov [msc_sector_count], rax
 
-    ; Publish the disk only after INQUIRY and READ CAPACITY succeeded.
+    ; Safe read-only verification of LBA 0 before publishing the device.
+    xor edi, edi
+    mov esi, 1
+    lea rdx, [msc_data_dma]
+    call msc_read_blocks
+    test eax, eax
+    jnz .attach_sector_read_failed
+    lea rdi, [msc_sector_read_message]
+    call screen_print
+
+    ; Publish the disk only after SCSI inquiry, capacity and a real sector read succeed.
     lea rdi, [msc_read_blocks]
     lea rsi, [msc_write_blocks]
     mov rdx, [msc_sector_count]
     mov ecx, 512
     call blockdev_register
     test eax, eax
-    jnz .attach_bad
+    jnz .attach_register_failed
     lea rdi, [msc_attached_message]
     call screen_print
     xor eax, eax
     jmp .attach_done
+.attach_tur_failed:
+    lea rdi, [msc_tur_failed_message]
+    call screen_print
+    jmp .attach_bad
+.attach_inquiry_failed:
+    lea rdi, [msc_inquiry_failed_message]
+    call screen_print
+    jmp .attach_bad
+.attach_capacity_failed:
+    lea rdi, [msc_capacity_failed_message]
+    call screen_print
+    jmp .attach_bad
+.attach_sector_read_failed:
+    lea rdi, [msc_sector_read_failed_message]
+    call screen_print
+    jmp .attach_bad
+.attach_register_failed:
+    lea rdi, [msc_register_failed_message]
+    call screen_print
 .attach_bad:
     mov eax, -1
 .attach_done:
@@ -279,7 +312,7 @@ msc_bot_command:
     movzx r9d, byte [msc_out_toggle]
     call usb_ehci_bulk_transfer
     test eax, eax
-    jnz .bot_bad
+    jnz .bot_cbw_failed
     mov [msc_out_toggle], dl
 
     ; Optional data phase.
@@ -297,7 +330,7 @@ msc_bot_command:
     mov rcx, r14
     call usb_ehci_bulk_transfer
     test eax, eax
-    jnz .bot_bad
+    jnz .bot_data_in_failed
     mov [msc_in_toggle], dl
     jmp .get_csw
 .data_out:
@@ -307,7 +340,7 @@ msc_bot_command:
     movzx r9d, byte [msc_out_toggle]
     call usb_ehci_bulk_transfer
     test eax, eax
-    jnz .bot_bad
+    jnz .bot_data_out_failed
     mov [msc_out_toggle], dl
 
 .get_csw:
@@ -320,18 +353,41 @@ msc_bot_command:
     movzx r9d, byte [msc_in_toggle]
     call usb_ehci_bulk_transfer
     test eax, eax
-    jnz .bot_bad
+    jnz .bot_csw_transfer_failed
     mov [msc_in_toggle], dl
     lea rdi, [msc_csw_dma]
     mov esi, [msc_current_tag]
     lea rdx, [msc_residue]
     call msc_check_csw
     test eax, eax
-    jnz .bot_bad
+    jnz .bot_csw_invalid
     cmp dword [msc_residue], 0
-    jne .bot_bad
+    jne .bot_csw_residue
     xor eax, eax
     jmp .bot_done
+.bot_cbw_failed:
+    lea rdi, [msc_cbw_failed_message]
+    call screen_print
+    jmp .bot_bad
+.bot_data_in_failed:
+    lea rdi, [msc_data_in_failed_message]
+    call screen_print
+    jmp .bot_bad
+.bot_data_out_failed:
+    lea rdi, [msc_data_out_failed_message]
+    call screen_print
+    jmp .bot_bad
+.bot_csw_transfer_failed:
+    lea rdi, [msc_csw_transfer_failed_message]
+    call screen_print
+    jmp .bot_bad
+.bot_csw_invalid:
+    lea rdi, [msc_csw_invalid_message]
+    call screen_print
+    jmp .bot_bad
+.bot_csw_residue:
+    lea rdi, [msc_csw_residue_message]
+    call screen_print
 .bot_bad:
     mov eax, -1
 .bot_done:
@@ -432,6 +488,18 @@ msc_write_blocks:
 
 section .rodata
 msc_attached_message: db 'USB Mass Storage: SCSI disk registered (512-byte sectors).',10,0
+msc_sector_read_message: db 'MSC: READ(10) sector 0 verification passed.',10,0
+msc_tur_failed_message: db 'MSC: TEST UNIT READY failed.',10,0
+msc_inquiry_failed_message: db 'MSC: INQUIRY failed.',10,0
+msc_capacity_failed_message: db 'MSC: READ CAPACITY or sector-size validation failed.',10,0
+msc_sector_read_failed_message: db 'MSC: initial READ(10) sector test failed.',10,0
+msc_register_failed_message: db 'MSC: block-device registration failed.',10,0
+msc_cbw_failed_message: db 'MSC: CBW Bulk-OUT failed.',10,0
+msc_data_in_failed_message: db 'MSC: data Bulk-IN failed.',10,0
+msc_data_out_failed_message: db 'MSC: data Bulk-OUT failed.',10,0
+msc_csw_transfer_failed_message: db 'MSC: CSW Bulk-IN failed.',10,0
+msc_csw_invalid_message: db 'MSC: CSW signature/tag/status invalid.',10,0
+msc_csw_residue_message: db 'MSC: CSW residue is non-zero.',10,0
 
 section .bss
 alignb 8
