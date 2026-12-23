@@ -170,8 +170,6 @@ usb_start_controller:
     and eax, 0xFFFFFFF0
     test eax, eax
     jz .start_done
-    cmp eax, 0x40000000
-    jae .start_done
     mov rdi, rax
     call usb_ohci_init
     test eax, eax
