@@ -49,20 +49,30 @@ _start:
 
     mov edi, pml4_table
     xor eax, eax
-    mov ecx, (4096 * 3) / 4
+    mov ecx, (4096 * 6) / 4
     rep stosd
 
     mov eax, pdpt_table
     or eax, 0x03
     mov [pml4_table], eax
-    mov eax, page_directory
+    mov eax, page_directory0
     or eax, 0x03
-    mov [pdpt_table], eax
+    mov [pdpt_table + 0], eax
+    mov eax, page_directory1
+    or eax, 0x03
+    mov [pdpt_table + 8], eax
+    mov eax, page_directory2
+    or eax, 0x03
+    mov [pdpt_table + 16], eax
+    mov eax, page_directory3
+    or eax, 0x03
+    mov [pdpt_table + 24], eax
 
-    mov edi, page_directory
+    ; Four contiguous page directories map the first 4 GiB with 2 MiB pages.
+    mov edi, page_directory0
     mov eax, 0x00000083       ; P | RW | PS in low dword of each 2 MiB PDE
-    xor edx, edx              ; high dword begins at physical address zero
-    mov ecx, 512
+    xor edx, edx
+    mov ecx, 2048
 .map_pages:
     mov [edi], eax
     mov [edi + 4], edx
@@ -137,11 +147,14 @@ gdt64_pointer:
 
 section .bss align=4096
 align 4096
-pml4_table:      resb 4096
+pml4_table:       resb 4096
 align 4096
-pdpt_table:      resb 4096
+pdpt_table:       resb 4096
 align 4096
-page_directory: resb 4096
+page_directory0:  resb 4096
+page_directory1:  resb 4096
+page_directory2:  resb 4096
+page_directory3:  resb 4096
 align 16
 boot_stack:     resb 16384
 boot_stack_top:
