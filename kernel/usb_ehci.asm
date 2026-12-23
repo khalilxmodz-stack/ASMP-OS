@@ -12,6 +12,7 @@ section .text
  global usb_ehci_enumerate
  global ehci_operational_base
  global ehci_port_count
+ extern screen_print
 
 ; Initialize an EHCI controller and enable a one-QH asynchronous schedule.
 ; RDI = MMIO BAR0 physical/identity-mapped address.
@@ -383,6 +384,8 @@ usb_ehci_enumerate:
     push r13
     push r14
     push r15
+    lea rdi, [msg_ehci_enum_start]
+    call screen_print
     mov r12, [ehci_operational_base]
     test r12, r12
     jz .enum_done
@@ -395,6 +398,9 @@ usb_ehci_enumerate:
     mov eax, [r15 + r14 * 4]
     test eax, 1
     jz .enum_next
+    inc qword [ehci_connected_count]
+    lea rdi, [msg_ehci_connected]
+    call screen_print
 
     ; Power port and clear W1C change bits.
     and eax, 0xFFFFFFD5
@@ -430,6 +436,9 @@ usb_ehci_enumerate:
     and edx, 3
     cmp edx, 2
     jne .route_companion
+    inc qword [ehci_highspeed_count]
+    lea rdi, [msg_ehci_highspeed]
+    call screen_print
 
     ; GET_DESCRIPTOR(Device), first 8 bytes, address 0, EP0 MPS 64.
     mov byte [ehci_setup_dma + 0], 0x80
@@ -446,6 +455,9 @@ usb_ehci_enumerate:
     call usb_ehci_control_transfer
     test eax, eax
     jnz .enum_next
+    inc qword [ehci_device_descriptor_count]
+    lea rdi, [msg_ehci_device_descriptor]
+    call screen_print
     cmp byte [ehci_enum_buffer + 7], 64
     jne .enum_next
 
@@ -523,6 +535,9 @@ usb_ehci_enumerate:
     call usb_ehci_control_transfer
     test eax, eax
     jnz .enum_next
+    inc qword [ehci_config_descriptor_count]
+    lea rdi, [msg_ehci_config_descriptor]
+    call screen_print
 
     ; Search descriptors for Mass Storage / SCSI transparent / BOT.
     mov byte [ehci_msc_in], 0
@@ -592,6 +607,9 @@ usb_ehci_enumerate:
     je .enum_next
     cmp byte [ehci_msc_out], 0
     je .enum_next
+    inc qword [ehci_msc_interface_count]
+    lea rdi, [msg_ehci_msc_found]
+    call screen_print
     ; SET_CONFIGURATION.
     mov byte [ehci_setup_dma + 0], 0
     mov byte [ehci_setup_dma + 1], 9
@@ -616,6 +634,15 @@ usb_ehci_enumerate:
     mov ecx, [ehci_msc_in_mps]
     mov r8d, [ehci_msc_out_mps]
     call msc_ehci_attach
+    test eax, eax
+    jnz .enum_attach_failed
+    inc qword [ehci_msc_attach_count]
+    lea rdi, [msg_ehci_msc_attached]
+    call screen_print
+    jmp .enum_done
+.enum_attach_failed:
+    lea rdi, [msg_ehci_msc_attach_failed]
+    call screen_print
     jmp .enum_done
 
 .route_companion:
@@ -636,12 +663,25 @@ usb_ehci_enumerate:
     ret
 
 section .rodata
-ehci_connected_message: db 'EHCI: root-port enumeration started.',10,0
+msg_ehci_enum_start: db 'EHCI: root-port enumeration started.',10,0
+msg_ehci_connected: db 'EHCI: connected root port.',10,0
+msg_ehci_highspeed: db 'EHCI: high-speed device detected.',10,0
+msg_ehci_device_descriptor: db 'EHCI: device descriptor read.',10,0
+msg_ehci_config_descriptor: db 'EHCI: configuration descriptor read.',10,0
+msg_ehci_msc_found: db 'EHCI: BOT Mass Storage interface found.',10,0
+msg_ehci_msc_attached: db 'EHCI: Mass Storage disk registered.',10,0
+msg_ehci_msc_attach_failed: db 'EHCI: Mass Storage attach failed.',10,0
 
 section .bss
 alignb 8
 ehci_operational_base: resq 1
 ehci_port_count:       resd 1
+ehci_connected_count:  resq 1
+ehci_highspeed_count:  resq 1
+ehci_device_descriptor_count: resq 1
+ehci_config_descriptor_count: resq 1
+ehci_msc_interface_count: resq 1
+ehci_msc_attach_count: resq 1
 ehci_legacy_cap_ptr:   resd 1
 ehci_next_address:     resd 1
 ehci_current_address:  resd 1

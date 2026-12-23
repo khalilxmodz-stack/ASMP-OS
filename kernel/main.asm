@@ -14,6 +14,7 @@ section .text
 %endif
 %ifdef ASMP_USB_AUTOTEST
  extern usb_init
+ extern usb_report
 %endif
 
 kernel_main:
@@ -34,6 +35,7 @@ kernel_main:
 %endif
 %ifdef ASMP_USB_AUTOTEST
     call usb_init
+    call usb_report
 %endif
     call shell_run
 .hang:
