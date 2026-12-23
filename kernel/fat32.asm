@@ -100,7 +100,7 @@ fat32_mount:
 
     ; First try a superfloppy (BPB starts at LBA 0).
     xor edi, edi
-    mov rsi, rax
+    mov rsi, [fat32_device_sectors]
     call fat32_parse_bpb
     test eax, eax
     jz .mount_ok
@@ -228,9 +228,11 @@ fat32_parse_bpb:
 
     ; data_start_rel = reserved + (number_of_FATs * FAT_size).
     mov eax, [fat32_fat_count]
-    imul rax, [fat32_fat_size]
+    mov ecx, [fat32_fat_size]
+    imul rax, rcx
     jo .bpb_bad
-    add rax, [fat32_reserved]
+    mov ecx, [fat32_reserved]
+    add rax, rcx
     jc .bpb_bad
     mov edx, [fat32_total_sectors]
     cmp rax, rdx
@@ -267,7 +269,8 @@ fat32_parse_bpb:
     mov eax, [fat32_total_sectors]
     mov [fat32_volume_sectors], rax
     mov rax, rdi
-    add rax, [fat32_reserved]
+    mov ecx, [fat32_reserved]
+    add rax, rcx
     jc .bpb_bad
     mov [fat32_fat_start], rax
     mov eax, [fat32_data_start_rel]
@@ -297,7 +300,8 @@ fat32_cluster_lba:
     cmp edi, [fat32_max_cluster]
     ja .cluster_bad
     sub rdi, 2
-    imul rdi, [fat32_spc]
+    mov ecx, [fat32_spc]
+    imul rdi, rcx
     jo .cluster_bad
     add rdi, [fat32_data_start]
     jc .cluster_bad
@@ -386,7 +390,8 @@ fat32_set_next_cluster:
     cmp r14d, [fat32_fat_count]
     jae .set_ok
     mov eax, r14d
-    imul rax, [fat32_fat_size]
+    mov ecx, [fat32_fat_size]
+    imul rax, rcx
     add rax, [fat32_fat_start]
     add rax, [fat32_work_fat_sector]
     mov rbx, rax
