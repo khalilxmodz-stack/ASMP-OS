@@ -10,7 +10,7 @@ section .text
  extern fs_cat
  extern fs_read
  extern editor_open
- extern runner_run
+ extern nasm_compile_run
  extern usb_init
  extern usb_report
 
@@ -193,7 +193,7 @@ shell_process_command:
     je .run_missing
     mov byte [shell_program_buffer + rax], 0
     lea rdi, [shell_program_buffer]
-    call runner_run
+    call nasm_compile_run
     jmp .command_done
 .run_missing:
     lea rdi, [msg_file_missing]
@@ -248,10 +248,10 @@ msg_help:
     db '  ls            list RAM files',10
     db '  cat NAME      print a file',10
     db '  edit NAME     open ASMP Editor',10
-    db '  run NAME      run ASM-Lite source',10
+    db '  run NAME      assemble and run supported NASM subset',10
     db '  usb           scan and initialize USB host controllers',10
     db '  about         system information',10
-    db 'Editor: F2 saves to RAM; F5 runs ASM-Lite (not full NASM).',10,0
+    db 'Editor: F2 saves to RAM; F5 assembles and runs the built-in NASM subset.',10,0
 msg_unknown: db 'Unknown command. Type help.',10,0
 msg_usage_cat: db 'Usage: cat NAME',10,0
 msg_usage_edit: db 'Usage: edit NAME',10,0

@@ -18,20 +18,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nasm grub-pc-bin xorriso mtools qemu-system-x86
       - name: Build kernel and bootable ISO
-        run: make clean iso NASMFLAGS="-f elf64 -g -F dwarf -DASMP_DEBUGCON"
+        run: make clean iso NASMFLAGS="-f elf64 -g -F dwarf -DASMP_DEBUGCON -DASMP_NASM_AUTOTEST -DASMP_USB_AUTOTEST"
       - name: Validate Multiboot2 kernel
         run: grub-file --is-x86-multiboot2 build/asmp-kernel.elf
       - name: Assemble real NASM smoke program
         run: |
           chmod +x tools/asmp-nasm-build.sh
           tools/asmp-nasm-build.sh examples/nasm_smoke.asm build/nasm_smoke.bin
-      - name: QEMU boot smoke test
+      - name: Prepare disposable USB mass-storage image
+        run: truncate -s 64M build/usb-test.img
+      - name: QEMU boot, built-in NASM and EHCI storage smoke tests
         shell: bash
         run: |
           set +e
-          timeout 8s qemu-system-x86_64 \
-            -machine pc -m 64M -cdrom build/asmp-os.iso -boot d \
+          timeout 20s qemu-system-x86_64 \
+            -machine pc,usb=off -m 64M -cdrom build/asmp-os.iso -boot d \
             -display none -monitor none -serial none \
+            -drive if=none,id=stick,format=raw,file=build/usb-test.img \
+            -device usb-ehci,id=ehci \
+            -device usb-storage,bus=ehci.0,drive=stick \
             -debugcon file:build/qemu-debug.log \
             -global isa-debugcon.iobase=0xe9 -no-reboot -no-shutdown
           rc=$?
@@ -43,6 +48,9 @@ jobs:
           fi
           grep -q "ASMP-OS" build/qemu-debug.log
           grep -q "ASMP>" build/qemu-debug.log
+          grep -q "ASMP NASM-subset: assembled" build/qemu-debug.log
+          grep -q "RAX = 0x0000000000000062" build/qemu-debug.log
+          grep -q "USB Mass Storage: SCSI disk registered" build/qemu-debug.log
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

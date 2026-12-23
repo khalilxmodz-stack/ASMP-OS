@@ -14,25 +14,25 @@
 - Early fixed-range physical page allocator and bump kernel heap.
 - Temporary RAMFS (16 files, 32-byte names, 4 KiB per file).
 - Shell commands: `help`, `clear`, `ls`, `cat`, `edit`, `run`, `usb`, `about`.
-- PCI discovery for UHCI/OHCI (USB 1.x) and EHCI (USB 2.0), with first-stage host-controller reset and DMA schedule allocation.
-- BOT CBW/CSW helpers and SCSI READ(10)/WRITE(10) command-block construction.
+- PCI discovery for UHCI/OHCI (USB 1.x) and EHCI (USB 2.0); EHCI has an initial asynchronous QH/qTD control/bulk path and high-speed root-port enumeration.
+- USB Mass Storage BOT CBW/data/CSW path, SCSI INQUIRY/READ CAPACITY and READ(10)/WRITE(10) sector callbacks for one EHCI high-speed device.
 - 512-byte block-device callback interface and FAT32 BPB validation / cluster-to-LBA calculations.
-- ASMP Editor remains a small text editor. F2 saves to RAMFS; F5 currently runs the documented ASM-Lite interpreter.
+- ASMP Editor remains a small text editor. F2 saves to RAMFS; F5 calls a built-in NASM-syntax subset assembler and safe x86-64 VM directly (no shell script).
 - A real NASM host-side build script compiles standalone .asm sources to flat binaries.
 
 ## Important limitations
 
 ### USB and persistent storage
 
-UHCI, OHCI and EHCI are currently at controller-initialization stage. The kernel does **not** yet enumerate USB devices, schedule control/bulk transactions, bind Mass Storage interfaces, execute BOT over real endpoints, or mount a partition. The BOT module currently builds and validates protocol packets; FAT32 currently validates the boot sector and computes basic geometry only.
+EHCI now has an initial asynchronous control/bulk transfer path. It resets direct high-speed root ports, reads device/configuration descriptors, searches for a Mass Storage BOT interface, and attempts SCSI INQUIRY/READ CAPACITY before registering sector callbacks. QEMU CI includes a disposable EHCI mass-storage test image. UHCI/OHCI still initialize idle schedules and receive EHCI full/low-speed companion handoff; their own enumeration and transfer backends are not implemented. Hub support, BOT reset recovery, multi-device handling and hardware recovery remain incomplete.
 
-Therefore USB 1.x/USB 2.0 flash-drive reads and writes are **not implemented yet**, and ASMP Editor still saves to volatile RAMFS. Do not use this prototype to write to important USB media. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
+EHCI sector reads/writes are an experimental first implementation and are not yet validated on physical flash drives. USB 1.x Mass Storage via UHCI/OHCI is not implemented. FAT32 directory/file operations are incomplete, so ASMP Editor still saves to volatile RAMFS. Do not use this prototype to write to important USB media. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
 
 The host-controller bring-up currently assumes controller registers and DMA pages are identity-mapped below the first GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff, endpoint enumeration, transfer error recovery, MBR/GPT partition selection, FAT directory traversal and FAT cluster allocation remain unfinished.
 
 ### NASM and the editor
 
-NASM is used to build the kernel and the CI pipeline. The in-kernel F5 runner is **still ASM-Lite v0.1**, not the full NASM assembler. A full NASM runtime inside the bare-metal OS requires a standalone NASM port, file I/O, runtime allocation and an executable loader. These OS facilities are not available yet.
+NASM is used to build the kernel and the CI pipeline. The in-kernel F5 action now uses a built-in **NASM-syntax subset assembler** that emits actual x86-64 instruction bytes and runs them in a restricted virtual CPU. It supports `BITS 64`, basic section/global/label lines, `mov` immediate to RAX/RBX/RCX/RDX, `add/sub rax, immediate`, `inc/dec rax`, `xor rax, rax`, `nop`, `hlt` and `ret`. This is not the full official NASM assembler: macros, branches, memory operands, data directives and arbitrary instructions are not supported. The VM does not execute user bytes with kernel privilege.
 
 For real NASM compilation from the development environment:
 

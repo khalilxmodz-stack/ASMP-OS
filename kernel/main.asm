@@ -9,6 +9,12 @@ section .text
  extern keyboard_init
  extern interrupts_init
  extern shell_run
+%ifdef ASMP_NASM_AUTOTEST
+ extern nasm_vm_selftest
+%endif
+%ifdef ASMP_USB_AUTOTEST
+ extern usb_init
+%endif
 
 kernel_main:
     sub rsp, 8                 ; align stack before nested calls
@@ -23,6 +29,12 @@ kernel_main:
     call screen_print
     call interrupts_init
     sti
+%ifdef ASMP_NASM_AUTOTEST
+    call nasm_vm_selftest
+%endif
+%ifdef ASMP_USB_AUTOTEST
+    call usb_init
+%endif
     call shell_run
 .hang:
     cli

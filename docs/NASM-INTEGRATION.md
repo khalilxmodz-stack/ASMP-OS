@@ -1,13 +1,39 @@
-# Real NASM integration status
+# Built-in NASM-style F5 support
 
-NASM is the actual assembler used to build the ASMP-OS kernel and the CI pipeline. The in-kernel editor still has the temporary ASM-Lite interpreter for F5; it is not a full NASM implementation.
+## Editor action
 
-Running NASM from inside this bare-metal kernel requires an executable NASM port and supporting OS facilities (file I/O, memory allocation, process/runtime interface, and a safe executable loader). This repository does not have those facilities yet, so an in-kernel F5-to-NASM claim would be misleading.
+F5 calls `nasm_compile_run` directly on the editor buffer. It does not invoke a shell script or require a second computer command. The built-in assembler emits real x86-64 instruction bytes into a bounded buffer, then a restricted virtual CPU interprets those bytes. This avoids running arbitrary editor input with kernel privilege.
 
-For now, real NASM flat-binary compilation is available from the development environment:
+Example accepted by F5:
 
-```sh
-./tools/asmp-nasm-build.sh examples/nasm_smoke.asm build/nasm_smoke.bin
+```asm
+BITS 64
+section .text
+global _start
+_start:
+    mov rax, 0x61
+    add rax, 1
+    ret
 ```
 
-The CI job runs the same script using the installed NASM tool. The next runtime milestone is a user-mode program ABI and file-backed process loader; after that NASM can be ported as a standalone application rather than embedded in the kernel.
+Expected VM output:
+
+```text
+RAX = 0x0000000000000062
+```
+
+## Supported subset
+
+- Directives/metadata: `BITS 64`, `DEFAULT REL`, `ORG`, `SECTION`, `GLOBAL`, and simple label-only lines.
+- `mov rax|rbx|rcx|rdx, imm64`
+- `add rax, imm` and `sub rax, imm`
+- `inc rax`, `dec rax`
+- `xor rax, rax`
+- `nop`, `hlt`, `ret`
+- Decimal and `0x` hexadecimal constants.
+
+It does not implement the complete NASM language: macros, includes, data directives, relocations, symbol resolution, branches, memory operands, calling conventions, I/O instructions and arbitrary x86 opcodes are not supported. Labels are accepted as syntax but are not resolved or callable.
+
+## Full NASM
+
+The existing `tools/asmp-nasm-build.sh` remains a host-side development helper for the official NASM executable. Porting complete NASM into ASMP-OS requires a C runtime/libc compatibility layer, file APIs, a process ABI and a standalone application loader. F5's built-in subset is not presented as the full official NASM toolchain.

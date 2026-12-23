@@ -206,8 +206,6 @@ usb_start_controller:
     and eax, 0xFFFFFFF0
     test eax, eax
     jz .start_done
-    cmp eax, 0x40000000
-    jae .start_done
     mov rdi, rax
     call usb_ehci_init
     test eax, eax
@@ -347,8 +345,8 @@ msg_ohci: db '  OHCI USB 1.x: ',0
 msg_ehci: db '  EHCI USB 2.0: ',0
 msg_started: db ' / ',0
 msg_usb_todo:
-    db 'Controller engines only. USB enumeration and transfers are not ready.',10
-    db 'Mass-storage writes remain disabled; do not use this for important data.',10,0
+    db 'EHCI high-speed root-port enumeration and BOT block-device path attempted.',10
+    db 'UHCI/OHCI companion enumeration and USB recovery are still incomplete.',10,0
 
 section .bss
 align 8

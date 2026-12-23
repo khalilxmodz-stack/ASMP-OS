@@ -1,39 +1,36 @@
 # USB storage development status
 
-## PCI discovery and controller initialization
+## Controller backends
 
-The USB command scans PCI buses/devices/functions for class 0x0C, subclass 0x03 and recognizes:
-- UHCI (programming interface 0x00): USB 1.1 full/low-speed host controller.
-- OHCI (0x10): USB 1.1 host controller.
-- EHCI (0x20): USB 2.0 high-speed host controller.
+PCI discovery recognizes UHCI/OHCI (USB 1.x) and EHCI (USB 2.0).
 
-The first controller bring-up modules:
-- Enable PCI I/O or memory decoding and bus mastering.
-- Reset UHCI/OHCI/EHCI engines.
-- Allocate low-memory DMA pages from the early page allocator.
-- Set up a terminated UHCI frame list, an OHCI HCCA, or an EHCI periodic frame list.
-- Start the controller engine and report discovered/initialized counts.
+- UHCI/OHCI: controller reset and an idle DMA schedule are initialized; EHCI can hand full/low-speed ports to companion controllers. Device enumeration and control/bulk transactions for these two backends are not implemented yet.
+- EHCI: an asynchronous QH schedule, qTD control transfer and qTD bulk transfer path is present. Direct high-speed root ports are reset and enumerated. Full/low-speed devices are handed to companions.
 
-The drivers currently assume controller registers and DMA pages are identity-mapped below the first 4 GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff and controller-specific error recovery are still required for broader hardware compatibility.
+The current EHCI backend assumes identity-mapped MMIO and DMA below 4 GiB, one direct high-speed device, no hubs, and a legacy PCI controller visible through configuration mechanism #1. EHCI BIOS ownership handoff, companion enumeration, hub routing and broad hardware recovery are outstanding.
 
-## USB Mass Storage protocol helpers
+## EHCI enumeration
 
-`usb_msc.asm` implements BOT CBW construction, CSW validation and SCSI READ(10)/WRITE(10) CDB construction. These routines validate/format protocol packets; they do not yet send USB transactions.
+The current root-port path:
+1. Detects connected EHCI root ports and powers/resets them.
+2. Requests the first eight bytes of the device descriptor.
+3. Assigns a USB address.
+4. Reads the 18-byte device descriptor and configuration descriptor.
+5. Searches for class 08h / subclass 06h / protocol 50h (Mass Storage / SCSI transparent / BOT).
+6. Sets the device configuration and passes bulk endpoint addresses/max-packet sizes to the MSC layer.
 
-## Block device and FAT32 groundwork
+Only one configuration and one direct high-speed Mass Storage device are handled. No hub traversal or alternate interface selection is implemented.
 
-`blockdev.asm` provides a checked 512-byte sector-device callback interface. `fat32.asm` reads and validates a FAT32 BPB, records geometry, computes cluster-to-LBA mappings and exposes checked sector read/write wrappers.
+## Mass Storage and block-device path
 
-Directory traversal, FAT-chain allocation, file creation/update, partition-table selection and a real USB Mass Storage transport are not complete. The editor is therefore still using RAMFS, and saving to a USB flash drive is not supported yet.
+`usb_msc.asm` sends BOT CBW, optional data and CSW stages through EHCI bulk endpoints. It validates CSW signature/tag/status and sends SCSI TEST UNIT READY, INQUIRY and READ CAPACITY before registering the disk with `blockdev.asm`.
 
-## Required next steps
+The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. A successful attach registers 512-byte sectors with the checked block-device layer. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
 
-1. Implement USB host-controller transfer schedules and control/bulk transactions.
-2. Enumerate root ports, issue SET_ADDRESS/SET_CONFIGURATION and parse interface/endpoint descriptors.
-3. Find Mass Storage interfaces, implement BOT reset recovery and bulk IN/OUT with timeouts.
-4. Implement SCSI INQUIRY, TEST UNIT READY, READ CAPACITY, READ(10) and WRITE(10) over those endpoints.
-5. Register the resulting USB disk with blockdev.
-6. Add MBR/GPT partition selection and complete FAT32 root/subdirectory lookup, file read, cluster allocation and durable writes.
-7. Only then route editor F2 saves to FAT32.
+The QEMU CI job creates a disposable 64 MiB raw disk and attaches it to an emulated EHCI controller. A passing QEMU test checks a virtual device, not all physical USB controllers or flash drives.
 
-Until transfer completion and sector-write tests pass, the kernel deliberately does not claim persistent USB storage support.
+## FAT32 and editor persistence
+
+`fat32.asm` currently validates the BPB and computes cluster-to-LBA mappings only. Partition selection, FAT chain walking, directory traversal, file creation/update, allocation, flush and recovery are not implemented. The editor's F2 key therefore still writes to RAMFS, not the USB disk.
+
+Do not use this build to write to important flash-drive data until physical-device tests and filesystem consistency tests are complete.

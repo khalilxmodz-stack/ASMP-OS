@@ -10,7 +10,7 @@ section .text
  extern screen_putc
  extern fs_read
  extern fs_write
- extern runner_run
+ extern nasm_compile_run
 
 editor_open:
     push rbx
@@ -111,7 +111,7 @@ editor_open:
     jmp .editor_loop
 .run_file:
     lea rdi, [editor_buffer]
-    call runner_run
+    call nasm_compile_run
     jmp .editor_loop
 .editor_exit:
 .editor_done:
@@ -134,9 +134,9 @@ editor_draw_header:
 
 section .rodata
 msg_editor_title: db 'ASMP Editor  |  ',0
-msg_editor_keys: db 'F2 Save  F5 Run  ESC Exit',10,'----------------------------------------',10,0
-msg_saved: db 10,'[Saved in temporary RAMFS]',10,0
-msg_save_failed: db 10,'[Save failed: RAMFS full or invalid name]',10,0
+msg_editor_keys: db 'F2 Save  F5 NASM Assemble+Run  ESC Exit',10,'----------------------------------------',10,0
+msg_saved: db 10,'[Saved in RAM file system]',10,0
+msg_save_failed: db 10,'[RAM save failed: file system full or invalid name]',10,0
 section .bss
 align 16
 editor_filename: resb 32
