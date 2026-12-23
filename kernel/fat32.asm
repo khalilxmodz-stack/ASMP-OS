@@ -54,11 +54,17 @@ fat32_mount:
     test eax, eax
     jz .mount_ok
 
-    ; Otherwise walk the four primary MBR entries.
+    ; Reload MBR because candidate BPBs reuse the sector buffer.
     xor r12d, r12d
 .partition_loop:
     cmp r12d, 4
     jae .mount_bad
+    xor edi, edi
+    mov esi, 1
+    lea rdx, [fat32_sector_buffer]
+    call blockdev_read
+    test eax, eax
+    jnz .mount_bad
     lea rbx, [fat32_sector_buffer + 446]
     imul r13d, r12d, 16
     add rbx, r13
@@ -80,7 +86,7 @@ fat32_mount:
     cmp rdx, [fat32_device_sectors]
     ja .partition_next
     mov [fat32_candidate_start], rax
-    mov [fat32_candidate_sectors], r14
+    mov [fat32_candidate_sectors], r14d
     mov rdi, rax
     mov esi, 1
     lea rdx, [fat32_sector_buffer]
@@ -175,7 +181,8 @@ fat32_parse_bpb:
     jo .bpb_bad
     add rax, [fat32_reserved]
     jc .bpb_bad
-    cmp rax, [fat32_total_sectors]
+    mov edx, [fat32_total_sectors]
+    cmp rax, rdx
     jae .bpb_bad
     mov [fat32_data_start_rel], eax
 
@@ -206,6 +213,7 @@ fat32_parse_bpb:
 
     ; Cache partition and absolute FAT/data starts.
     mov [fat32_volume_start], rdi
+    mov [fat32_volume_sectors], rax
     mov rax, rdi
     add rax, [fat32_reserved]
     jc .bpb_bad
@@ -234,7 +242,7 @@ fat32_cluster_lba:
     jne .cluster_bad
     cmp rdi, 2
     jb .cluster_bad
-    cmp rdi, [fat32_max_cluster]
+    cmp edi, [fat32_max_cluster]
     ja .cluster_bad
     sub rdi, 2
     imul rdi, [fat32_spc]
@@ -418,7 +426,6 @@ fat32_free_chain:
     push rbx
     push r12
     push r13
-    sub rsp, 8
     mov r12d, edi
     mov r13d, [fat32_cluster_count]
 .free_loop:
@@ -451,7 +458,6 @@ fat32_free_chain:
 .free_bad:
     mov eax, -1
 .free_done:
-    add rsp, 8
     pop r13
     pop r12
     pop rbx
@@ -810,6 +816,7 @@ fat32_write_file:
     ja .write_bad
     mov [fat32_new_chain_count], eax
     mov dword [fat32_chain_index], 0
+    mov dword [fat32_allocated_count], 0
 
     ; Allocate and link a new chain without destroying the old file.
 .allocate_loop:
@@ -821,6 +828,7 @@ fat32_write_file:
     je .allocation_failed
     mov ebx, [fat32_chain_index]
     mov [fat32_new_chain + rbx * 4], eax
+    inc dword [fat32_allocated_count]
     test ebx, ebx
     jz .first_cluster
     mov edi, [fat32_new_chain + rbx * 4 - 4]
@@ -848,7 +856,7 @@ fat32_write_file:
     mov [fat32_work_lba], rax
     mov dword [fat32_sector_index], 0
 .write_sector_loop:
-    mov edi, fat32_sector_buffer
+    lea rdi, [fat32_sector_buffer]
     xor eax, eax
     mov ecx, 128
     cld
@@ -924,7 +932,7 @@ fat32_write_file:
     lea rdx, [fat32_sector_buffer]
     call blockdev_write
     test eax, eax
-    jnz .allocation_failed
+    jnz .directory_commit_failed
 
     ; New entry is now committed; old data can be reclaimed.
     mov edi, [fat32_previous_cluster]
@@ -937,20 +945,23 @@ fat32_write_file:
     jmp .write_done
 
 .allocation_failed:
-    ; Roll back every newly allocated cluster. Existing file remains referenced.
+    ; Roll back every cluster allocated for the replacement file.
     mov dword [fat32_chain_index], 0
 .rollback_loop:
     mov ebx, [fat32_chain_index]
-    cmp ebx, [fat32_new_chain_count]
+    cmp ebx, [fat32_allocated_count]
     jae .write_bad
     mov edi, [fat32_new_chain + rbx * 4]
-    test edi, edi
-    jz .rollback_next
     xor esi, esi
     call fat32_set_next_cluster
-.rollback_next:
     inc dword [fat32_chain_index]
     jmp .rollback_loop
+.directory_commit_failed:
+    ; A failed metadata transaction may still have reached the disk. Keep the
+    ; replacement chain allocated rather than risk a directory entry pointing
+    ; to free clusters.
+    mov eax, -1
+    jmp .write_done
 .write_bad:
     mov eax, -1
 .write_done:
@@ -1149,7 +1160,6 @@ fat32_autotest:
     push rbx
     push r12
     push r13
-    sub rsp, 8
     cmp byte [fat32_mounted], 1
     jne .test_bad
     lea rdi, [fat32_test_name]
@@ -1178,7 +1188,6 @@ fat32_autotest:
     call screen_print
     mov eax, -1
 .test_done:
-    add rsp, 8
     pop r13
     pop r12
     pop rbx
@@ -1227,6 +1236,7 @@ fat32_old_cluster:         resd 1
 fat32_old_size:            resd 1
 fat32_previous_cluster:    resd 1
 fat32_new_chain_count:     resd 1
+fat32_allocated_count:     resd 1
 fat32_chain_index:         resd 1
 fat32_io_remaining:        resd 1
 fat32_sector_index:        resd 1
