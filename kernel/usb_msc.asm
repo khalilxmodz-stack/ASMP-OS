@@ -209,7 +209,39 @@ msc_ehci_attach:
     lea rdi, [msc_sector_read_message]
     call screen_print
 
-    ; Publish the disk only after SCSI inquiry, capacity and a real sector read succeed.
+%ifdef ASMP_USB_AUTOTEST
+    ; This runs only in CI against its disposable 64 MiB QEMU image.
+    ; Write LBA 1, read it back, and compare all 512 bytes.
+    lea rdi, [msc_test_write_dma]
+    mov ecx, 512
+    mov al, 0xA5
+    cld
+    rep stosb
+    mov edi, 1
+    mov esi, 1
+    lea rdx, [msc_test_write_dma]
+    call msc_write_blocks
+    test eax, eax
+    jnz .attach_rw_test_failed
+
+    mov edi, 1
+    mov esi, 1
+    lea rdx, [msc_test_read_dma]
+    call msc_read_blocks
+    test eax, eax
+    jnz .attach_rw_test_failed
+
+    lea rsi, [msc_test_write_dma]
+    lea rdi, [msc_test_read_dma]
+    mov ecx, 512
+    cld
+    repe cmpsb
+    jne .attach_rw_test_failed
+    lea rdi, [msc_rw_test_message]
+    call screen_print
+%endif
+
+    ; Publish the disk only after SCSI inquiry, capacity and sector I/O checks succeed.
     lea rdi, [msc_read_blocks]
     lea rsi, [msc_write_blocks]
     mov rdx, [msc_sector_count]
@@ -239,6 +271,10 @@ msc_ehci_attach:
     jmp .attach_bad
 .attach_register_failed:
     lea rdi, [msc_register_failed_message]
+    call screen_print
+    jmp .attach_bad
+.attach_rw_test_failed:
+    lea rdi, [msc_rw_test_failed_message]
     call screen_print
 .attach_bad:
     mov eax, -1
@@ -489,6 +525,8 @@ msc_write_blocks:
 section .rodata
 msc_attached_message: db 'USB Mass Storage: SCSI disk registered (512-byte sectors).',10,0
 msc_sector_read_message: db 'MSC: READ(10) sector 0 verification passed.',10,0
+msc_rw_test_message: db 'MSC: disposable WRITE(10)/READ(10) compare passed.',10,0
+msc_rw_test_failed_message: db 'MSC: disposable sector write/readback test failed.',10,0
 msc_tur_failed_message: db 'MSC: TEST UNIT READY failed.',10,0
 msc_inquiry_failed_message: db 'MSC: INQUIRY failed.',10,0
 msc_capacity_failed_message: db 'MSC: READ CAPACITY or sector-size validation failed.',10,0
@@ -521,5 +559,9 @@ alignb 4096
 msc_csw_dma:        resb 512
 alignb 4096
 msc_data_dma:       resb 4096
+alignb 4096
+msc_test_write_dma: resb 4096
+alignb 4096
+msc_test_read_dma:  resb 4096
 alignb 16
 msc_cdb:            resb 16

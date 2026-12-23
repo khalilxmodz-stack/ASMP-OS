@@ -25,7 +25,7 @@ Only one configuration and one direct high-speed Mass Storage device are handled
 
 `usb_msc.asm` sends BOT CBW, optional data and CSW stages through EHCI bulk endpoints. It validates CSW signature/tag/status and sends SCSI TEST UNIT READY, INQUIRY and READ CAPACITY before registering the disk with `blockdev.asm`.
 
-The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. Before registration, attach validates the READ CAPACITY block size and performs a non-destructive READ(10) of LBA 0. The QEMU job checks this first sector read and then checks 512-byte block-device registration. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
+The block callbacks issue one-sector READ(10)/WRITE(10) transactions over BOT. Before registration, attach validates the READ CAPACITY block size and performs a non-destructive READ(10) of LBA 0. In CI builds only, a disposable QEMU image also receives a WRITE(10) to LBA 1 followed by READ(10) and a byte-for-byte comparison. The normal build never writes a boot-time test pattern to a physical flash drive. The QEMU job checks sector reads, the CI-only write/readback, and 512-byte block-device registration. BOT reset recovery, retry policy, multi-sector aggregation, write-cache flush and physical-device verification are still pending.
 
 The QEMU CI job creates a disposable 64 MiB raw disk and attaches it to an emulated EHCI controller. A passing QEMU test checks a virtual device, not all physical USB controllers or flash drives.
 

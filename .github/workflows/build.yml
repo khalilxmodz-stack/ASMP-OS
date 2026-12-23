@@ -54,6 +54,7 @@ jobs:
           grep -q "ASMP NASM-subset: assembled" build/qemu-debug.log
           grep -q "RAX = 0x0000000000000062" build/qemu-debug.log
           grep -q "MSC: READ(10) sector 0 verification passed" build/qemu-debug.log
+          grep -q "MSC: disposable WRITE(10)/READ(10) compare passed" build/qemu-debug.log
           grep -q "USB Mass Storage: SCSI disk registered" build/qemu-debug.log
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
