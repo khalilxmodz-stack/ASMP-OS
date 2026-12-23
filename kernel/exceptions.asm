@@ -1,6 +1,8 @@
 BITS 64
 default rel
 
+extern screen_print, screen_print_hex64
+
 section .text
 
 %macro EXCEPTION_NO_ERROR 1
