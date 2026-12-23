@@ -249,9 +249,9 @@ msg_help:
     db '  cat NAME      print a file',10
     db '  edit NAME     open ASMP Editor',10
     db '  run NAME      run ASM-Lite source',10
-    db '  usb           scan PCI USB controllers',10
+    db '  usb           scan and initialize USB host controllers',10
     db '  about         system information',10
-    db 'Editor: F2 saves to RAM; F5 runs supported ASM-Lite code.',10,0
+    db 'Editor: F2 saves to RAM; F5 runs ASM-Lite (not full NASM).',10,0
 msg_unknown: db 'Unknown command. Type help.',10,0
 msg_usage_cat: db 'Usage: cat NAME',10,0
 msg_usage_edit: db 'Usage: edit NAME',10,0

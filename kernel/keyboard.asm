@@ -37,6 +37,7 @@ keyboard_getchar:
     movzx ebx, al
     lea rdx, [kbd_queue]
     mov al, [rdx + rbx]
+    mov [last_scan_code], al
     inc byte [kbd_tail]
     and byte [kbd_tail], 63
     sti

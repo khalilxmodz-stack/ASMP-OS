@@ -26,6 +26,10 @@ screen_putc:
     push rbx
     push rcx
     push rdx
+%ifdef ASMP_DEBUGCON
+    mov dx, 0x00E9
+    out dx, al
+%endif
     cmp al, 10
     je .newline
     cmp al, 13

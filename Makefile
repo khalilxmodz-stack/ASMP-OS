@@ -2,6 +2,7 @@ NASM      ?= nasm
 LD        ?= ld
 GRUB_MKRESCUE ?= grub-mkrescue
 BUILD     := build
+NASMFLAGS ?= -f elf64 -g -F dwarf
 ISO_ROOT  := $(BUILD)/iso
 
 ASM_SOURCES := \
@@ -25,7 +26,7 @@ kernel: $(BUILD)/asmp-kernel.elf
 
 $(BUILD)/%.o: %.asm
 	@mkdir -p $(dir $@)
-	$(NASM) -f elf64 -g -F dwarf $< -o $@
+	$(NASM) $(NASMFLAGS) $< -o $@
 
 $(BUILD)/asmp-kernel.elf: $(OBJECTS) linker.ld
 	$(LD) -m elf_x86_64 -nostdlib -z max-page-size=0x1000 -T linker.ld -o $@ $(OBJECTS)

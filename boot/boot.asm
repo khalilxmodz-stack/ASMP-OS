@@ -23,6 +23,30 @@ _start:
     mov ebp, eax
     mov esi, ebx
 
+    ; Verify CPUID and the extended Long Mode feature before changing mode.
+    pushfd
+    pop eax
+    mov ecx, eax
+    xor eax, 1 << 21
+    push eax
+    popfd
+    pushfd
+    pop eax
+    push ecx
+    popfd
+    xor eax, ecx
+    test eax, 1 << 21
+    jz no_long_mode
+
+    mov eax, 0x80000000
+    cpuid
+    cmp eax, 0x80000001
+    jb no_long_mode
+    mov eax, 0x80000001
+    cpuid
+    test edx, 1 << 29
+    jz no_long_mode
+
     mov edi, pml4_table
     xor eax, eax
     mov ecx, (4096 * 3) / 4
@@ -65,6 +89,22 @@ _start:
     mov cr0, eax
     jmp 0x08:long_mode_entry
 
+no_long_mode:
+    mov edi, 0xB8000
+    mov esi, no_lm_message
+    mov ah, 0x4F
+.no_lm_print:
+    lodsb
+    test al, al
+    jz .no_lm_halt
+    mov [edi], ax
+    add edi, 2
+    jmp .no_lm_print
+.no_lm_halt:
+    cli
+    hlt
+    jmp .no_lm_halt
+
 BITS 64
 long_mode_entry:
     mov ax, 0x10
@@ -85,6 +125,7 @@ long_mode_entry:
     jmp .hang
 
 section .rodata align=8
+no_lm_message: db 'ASMP-OS requires CPU Long Mode (x86_64).',0
 gdt64:
     dq 0
     dq 0x00AF9A000000FFFF
