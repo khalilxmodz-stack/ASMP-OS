@@ -14,7 +14,7 @@ The first controller bring-up modules:
 - Set up a terminated UHCI frame list, an OHCI HCCA, or an EHCI periodic frame list.
 - Start the controller engine and report discovered/initialized counts.
 
-The drivers currently assume controller registers and DMA pages are identity-mapped below the first GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff and controller-specific error recovery are still required for broader hardware compatibility.
+The drivers currently assume controller registers and DMA pages are identity-mapped below the first 4 GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff and controller-specific error recovery are still required for broader hardware compatibility.
 
 ## USB Mass Storage protocol helpers
 
