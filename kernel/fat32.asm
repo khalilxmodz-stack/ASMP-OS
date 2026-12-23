@@ -10,6 +10,7 @@ extern blockdev_write
 extern blockdev_get_sector_count
 extern screen_print
 extern screen_putc
+extern screen_print_hex64
 
 section .text
 global fat32_mount
@@ -46,6 +47,56 @@ fat32_mount:
     test rax, rax
     jz .mount_bad
     mov [fat32_device_sectors], rax
+
+%ifdef ASMP_USB_AUTOTEST
+    ; Dump key BPB fields while diagnosing FAT32 mount on the disposable QEMU image.
+    lea rdi, [msg_dbg_bps]
+    call screen_print
+    movzx eax, word [fat32_sector_buffer + 11]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_spc]
+    call screen_print
+    movzx eax, byte [fat32_sector_buffer + 13]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_reserved]
+    call screen_print
+    movzx eax, word [fat32_sector_buffer + 14]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_fats]
+    call screen_print
+    movzx eax, byte [fat32_sector_buffer + 16]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_rootent]
+    call screen_print
+    movzx eax, word [fat32_sector_buffer + 17]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_total]
+    call screen_print
+    mov eax, [fat32_sector_buffer + 32]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_fatsize]
+    call screen_print
+    mov eax, [fat32_sector_buffer + 36]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_rootcluster]
+    call screen_print
+    mov eax, [fat32_sector_buffer + 44]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_fsver]
+    call screen_print
+    movzx eax, word [fat32_sector_buffer + 42]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_signature]
+    call screen_print
+    movzx eax, word [fat32_sector_buffer + 510]
+    call screen_print_hex64
+    lea rdi, [msg_dbg_capacity]
+    call screen_print
+    mov rax, [fat32_device_sectors]
+    call screen_print_hex64
+    mov al, 10
+    call screen_putc
+%endif
 
     ; First try a superfloppy (BPB starts at LBA 0).
     xor edi, edi
@@ -1199,6 +1250,19 @@ section .rodata
 fat32_test_name: db 'ASMPTEST.TXT',0
 fat32_test_content: db 'ASMP-OS FAT32 persistence test',10
 fat32_test_content_len equ $ - fat32_test_content
+%ifdef ASMP_USB_AUTOTEST
+msg_dbg_bps: db 'FAT32DBG BPS=',0
+msg_dbg_spc: db ' SPC=',0
+msg_dbg_reserved: db ' RSV=',0
+msg_dbg_fats: db ' FATS=',0
+msg_dbg_rootent: db ' ROOTENT=',0
+msg_dbg_total: db ' TOTAL32=',0
+msg_dbg_fatsize: db ' FATSZ32=',0
+msg_dbg_rootcluster: db ' ROOTCLUS=',0
+msg_dbg_fsver: db ' FSVER=',0
+msg_dbg_signature: db ' SIG=',0
+msg_dbg_capacity: db ' CAP=',0
+%endif
 fat32_mounted_message: db 'FAT32: volume mounted.',10,0
 fat32_not_mounted_message: db 'FAT32: no supported volume; USB block disk remains available.',10,0
 %ifdef ASMP_USB_AUTOTEST
