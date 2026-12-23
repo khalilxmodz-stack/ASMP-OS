@@ -2,7 +2,7 @@
 
 **Assembly Programming OS** — a NASM-first experimental x86_64 kernel built from scratch.
 
-> Status: experimental kernel prototype. CI assembles the kernel, creates a bootable ISO and runs a QEMU boot smoke test. USB flash-drive file access and an in-kernel NASM compiler are not complete.
+> Status: experimental x86_64 kernel prototype. CI builds a bootable ISO and verifies USB BOT + FAT32 file persistence in QEMU. Physical flash-drive compatibility is not yet validated; the in-kernel assembler supports a NASM syntax subset.
 
 ## Current kernel features
 
@@ -16,7 +16,7 @@
 - Shell commands: `help`, `clear`, `ls`, `cat`, `edit`, `run`, `usb`, `about`.
 - PCI discovery for UHCI/OHCI (USB 1.x) and EHCI (USB 2.0); EHCI has an initial asynchronous QH/qTD control/bulk path and high-speed root-port enumeration.
 - USB Mass Storage BOT CBW/data/CSW path, SCSI INQUIRY/READ CAPACITY and READ(10)/WRITE(10) sector callbacks for one EHCI high-speed device.
-- 512-byte USB block-device layer with EHCI BOT, SCSI capacity and sector callbacks.
+- Checked 512-byte USB block-device layer with sector-range validation.
 - FAT32 superfloppy/MBR mount, FAT-chain traversal and root-directory 8.3 file create/read/write for files up to 4096 bytes.
 - ASMP Editor F2 saves to mounted USB FAT32, falling back to temporary RAMFS when no FAT32 volume is mounted. F5 calls a built-in NASM-syntax subset assembler and safe x86-64 VM directly (no shell script).
 - A real NASM host-side build script compiles standalone .asm sources to flat binaries.
@@ -27,7 +27,7 @@
 
 EHCI now has an initial asynchronous control/bulk transfer path. It resets direct high-speed root ports, reads device/configuration descriptors, searches for a Mass Storage BOT interface, and attempts SCSI INQUIRY/READ CAPACITY before registering sector callbacks. QEMU CI includes a disposable EHCI mass-storage test image. UHCI/OHCI still initialize idle schedules and receive EHCI full/low-speed companion handoff; their own enumeration and transfer backends are not implemented. Hub support, BOT reset recovery, multi-device handling and hardware recovery remain incomplete.
 
-EHCI sector reads/writes and FAT32 root-file operations are experimental and have only been exercised against a QEMU USB mass-storage image. USB 1.x Mass Storage via UHCI/OHCI is not implemented. FAT32 currently supports root-directory 8.3 names only, without subdirectories or long filenames. Physical flash-drive compatibility is not yet validated; do not use important USB media with this prototype. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
+EHCI sector reads/writes and FAT32 root-file operations are experimental and have been verified in CI against a disposable QEMU USB mass-storage image. USB 1.x Mass Storage via UHCI/OHCI is not implemented. FAT32 currently supports root-directory 8.3 names only, without subdirectories or long filenames. Physical flash-drive compatibility is not yet validated; do not use important USB media with this prototype. See [docs/USB-STORAGE.md](docs/USB-STORAGE.md).
 
 The host-controller bring-up currently assumes controller registers and DMA pages are identity-mapped below the first GiB and DMA addresses fit below 4 GiB. EHCI BIOS ownership handoff, transfer recovery, hubs and USB hotplug remain unfinished. FAT32 MBR partition selection, root directory traversal and cluster allocation are implemented; GPT, subdirectories and long filenames are not supported.
 
