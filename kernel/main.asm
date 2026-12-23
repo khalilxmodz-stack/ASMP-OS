@@ -50,5 +50,5 @@ msg_banner:
     db '========================================',10,10,0
 msg_boot_info:
     db 'Assembly Programming OS - x86_64 prototype',10
-    db 'Kernel: NASM | Shell: help | Files: temporary RAMFS',10
+    db 'Kernel: NASM | Shell: help | Files: USB FAT32 + temporary RAMFS',10
     db 'Type help to begin.',10,10,0
