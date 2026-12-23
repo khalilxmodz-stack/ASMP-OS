@@ -8,15 +8,15 @@ section .text
 %macro EXCEPTION_NO_ERROR 1
  global isr%1
 isr%1:
-    push qword 0
-    push qword %1
+    push byte 0
+    push byte %1
     jmp exception_common
 %endmacro
 
 %macro EXCEPTION_ERROR 1
  global isr%1
 isr%1:
-    push qword %1
+    push byte %1
     jmp exception_common
 %endmacro
 
