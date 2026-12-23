@@ -118,13 +118,17 @@ fat32_cluster_lba:
 
 fat32_sector_read:
     cmp byte [fat32_mounted], 1
-    jne .sector_bad
+    jne .read_bad
     jmp blockdev_read
+.read_bad:
+    mov eax, -1
+    ret
+
 fat32_sector_write:
     cmp byte [fat32_mounted], 1
-    jne .sector_bad
+    jne .write_bad
     jmp blockdev_write
-.sector_bad:
+.write_bad:
     mov eax, -1
     ret
 
