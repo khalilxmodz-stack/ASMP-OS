@@ -17,6 +17,7 @@ editor_open:
     push r12
     push r13
     push r14
+    sub rsp, 8
     test rdi, rdi
     jz .editor_done
     cmp byte [rdi], 0
@@ -114,6 +115,7 @@ editor_open:
     jmp .editor_loop
 .editor_exit:
 .editor_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12
@@ -121,11 +123,13 @@ editor_open:
     ret
 
 editor_draw_header:
+    sub rsp, 8
     call screen_clear
     lea rdi, [msg_editor_title]
     call screen_print
     lea rdi, [msg_editor_keys]
     call screen_print
+    add rsp, 8
     ret
 
 section .rodata

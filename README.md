@@ -2,7 +2,7 @@
 
 **Assembly Programming OS** — an experimental, NASM-first x86_64 operating-system kernel built from scratch.
 
-> Status: early bootable prototype in active development. This is not yet a daily-use operating system and it does not yet save files to USB storage.
+> Status: early kernel prototype in active development; successful build and boot are still awaiting verification. This is not yet a daily-use operating system and it does not yet save files to USB storage.
 
 ## Current prototype
 - NASM x86_64 kernel with a Multiboot2 32-bit bootstrap that enters long mode.

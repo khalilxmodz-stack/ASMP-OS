@@ -12,6 +12,7 @@ usb_init:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov qword [usb_uhci_count], 0
     mov qword [usb_ohci_count], 0
     mov qword [usb_ehci_count], 0
@@ -51,6 +52,7 @@ usb_init:
     inc r12d
     cmp r12d, 256
     jb .bus_loop
+    add rsp, 8
     pop r14
     pop r13
     pop r12
@@ -130,6 +132,7 @@ pci_read_dword:
     ret
 
 usb_report:
+    sub rsp, 8
     lea rdi, [msg_usb_header]
     call screen_print
     lea rdi, [msg_uhci]
@@ -154,11 +157,14 @@ usb_report:
     call print_newline
     lea rdi, [msg_usb_limit]
     call screen_print
+    add rsp, 8
     ret
 
 print_newline:
+    sub rsp, 8
     mov al, 10
     call screen_putc
+    add rsp, 8
     ret
 section .rodata
 msg_usb_header: db 'PCI USB host-controller scan:',10,0

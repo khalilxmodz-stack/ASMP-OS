@@ -11,6 +11,7 @@ section .text
  extern shell_run
 
 kernel_main:
+    sub rsp, 8                 ; align stack before nested calls
     cli
     call screen_clear
     call memory_init

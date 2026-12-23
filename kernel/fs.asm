@@ -26,6 +26,7 @@ fs_write:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
     mov r13, rsi
     mov r14, rdx
@@ -81,6 +82,7 @@ fs_write:
 .write_fail:
     mov eax, -1
 .write_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12

@@ -5,6 +5,7 @@ section .text
  extern keyboard_irq_push
 
 interrupts_init:
+    sub rsp, 8
     lea rdi, [idt_table]
     xor eax, eax
     mov ecx, 512
@@ -33,6 +34,7 @@ interrupts_init:
     out 0x21, al
     mov al, 0xFF
     out 0xA1, al
+    add rsp, 8
     ret
 
 idt_set_gate:

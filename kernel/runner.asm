@@ -11,6 +11,7 @@ runner_run:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
     xor r13d, r13d
     lea rdi, [msg_run_start]
@@ -110,6 +111,7 @@ runner_run:
     lea rdi, [msg_unsupported]
     call screen_print
 .runner_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12

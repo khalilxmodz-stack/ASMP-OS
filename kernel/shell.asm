@@ -15,6 +15,7 @@ section .text
  extern usb_report
 
 shell_run:
+    sub rsp, 8
 .shell_prompt:
     lea rdi, [msg_prompt]
     call screen_print
@@ -30,6 +31,7 @@ shell_read_line:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
     mov r14, rsi
     xor r13d, r13d
@@ -61,6 +63,7 @@ shell_read_line:
     mov byte [r12 + r13], 0
     mov al, 10
     call screen_putc
+    add rsp, 8
     pop r14
     pop r13
     pop r12
@@ -72,6 +75,7 @@ shell_process_command:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
 .skip_leading:
     cmp byte [r12], ' '
@@ -203,6 +207,7 @@ shell_process_command:
     lea rdi, [msg_about]
     call screen_print
 .command_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12
