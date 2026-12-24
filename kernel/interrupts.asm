@@ -99,7 +99,8 @@ setup_tss:
     mov rdx, rax
     and rdx, 0xFFFFFF
     shl rdx, 16
-    or rdx, 0x0000890000000067
+    mov rcx, 0x0000890000000067
+    or rdx, rcx
     mov rcx, rax
     shr rcx, 24
     and rcx, 0xFF

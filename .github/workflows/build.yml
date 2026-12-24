@@ -72,11 +72,15 @@ jobs:
             grep -q "PMM: Multiboot2 memory map parsed" "$log"
             grep -q "MEMTEST: alloc/free/double-free passed" "$log"
             grep -q "MEMTEST: exhaustion/recovery passed" "$log"
+            grep -q "NASM SELFTEST: starting" "$log"
             grep -q "ASMP NASM-subset: assembled" "$log"
+            grep -q "NASM SELFTEST: returned" "$log"
             grep -q "RAX = 0x0000000000000062" "$log"
             grep -q "ASMP>" "$log"
 
             if [ "$ram" = "64M" ]; then
+              grep -q "USB SELFTEST: starting" "$log"
+              grep -q "USB SELFTEST: returned" "$log"
               grep -q "MSC: READ(10) sector 0 verification passed" "$log"
               grep -q "FAT32: volume mounted over USB block device" "$log"
               grep -q "FAT32: file create/write/read/compare passed" "$log"

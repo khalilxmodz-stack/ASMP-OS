@@ -42,14 +42,22 @@ kernel_main:
     call screen_print
     lea rdi, [msg_boot_info]
     call screen_print
+%ifdef ASMP_NASM_AUTOTEST
+    lea rdi, [msg_nasm_test_start]
+    call screen_print
+    call nasm_vm_selftest
+    lea rdi, [msg_nasm_test_done]
+    call screen_print
+%endif
     call interrupts_init
     sti
-%ifdef ASMP_NASM_AUTOTEST
-    call nasm_vm_selftest
-%endif
 %ifdef ASMP_USB_AUTOTEST
+    lea rdi, [msg_usb_test_start]
+    call screen_print
     call usb_init
     call usb_report
+    lea rdi, [msg_usb_test_done]
+    call screen_print
 %endif
     call shell_run
 .hang:
@@ -67,3 +75,11 @@ msg_boot_info:
     db 'Kernel: NASM | Shell: help | Files: USB FAT32 + temporary RAMFS',10
     db 'No graphical desktop or GUI is planned.',10
     db 'Type help to begin.',10,10,0
+%ifdef ASMP_NASM_AUTOTEST
+msg_nasm_test_start: db 'NASM SELFTEST: starting.',10,0
+msg_nasm_test_done: db 'NASM SELFTEST: returned.',10,0
+%endif
+%ifdef ASMP_USB_AUTOTEST
+msg_usb_test_start: db 'USB SELFTEST: starting.',10,0
+msg_usb_test_done: db 'USB SELFTEST: returned.',10,0
+%endif
