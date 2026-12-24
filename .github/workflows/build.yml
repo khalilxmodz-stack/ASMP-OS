@@ -57,7 +57,7 @@ jobs:
             fi
 
             set +e
-            timeout 120s qemu-system-x86_64 "${qemu_args[@]}"
+            timeout 30s qemu-system-x86_64 "${qemu_args[@]}"
             rc=$?
             set -e
             if [ "$rc" -ne 124 ]; then
