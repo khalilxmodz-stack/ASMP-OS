@@ -4,6 +4,7 @@ default rel
 section .text
  global interrupts_init
  extern keyboard_irq_push
+ extern gdt64_tss_descriptor
  extern isr0, isr1, isr2, isr3, isr4, isr5, isr6, isr7
  extern isr8, isr9, isr10, isr11, isr12, isr13, isr14, isr15
  extern isr16, isr17, isr18, isr19, isr20, isr21, isr22, isr23
@@ -14,11 +15,28 @@ interrupts_init:
     push r12
     sub rsp, 8
 
+    call setup_tss
+
     lea rbx, [exception_stub_table]
     xor r12d, r12d
 .install_exceptions:
     mov rdi, r12
     mov rsi, [rbx + r12 * 8]
+    xor edx, edx
+    cmp r12d, 8
+    jne .check_gp_ist
+    mov edx, 1                ; IST1: dedicated Double Fault stack
+    jmp .install_gate
+.check_gp_ist:
+    cmp r12d, 13
+    jne .check_pf_ist
+    mov edx, 2                ; IST2: dedicated General Protection stack
+    jmp .install_gate
+.check_pf_ist:
+    cmp r12d, 14
+    jne .install_gate
+    mov edx, 3                ; IST3: dedicated Page Fault stack
+.install_gate:
     call idt_set_gate
     inc r12d
     cmp r12d, 32
@@ -26,6 +44,7 @@ interrupts_init:
 
     mov edi, 0x21
     lea rsi, [irq1_stub]
+    xor edx, edx
     call idt_set_gate
     lidt [idtr]
 
@@ -56,7 +75,45 @@ interrupts_init:
     pop rbx
     ret
 
-; Install one 16-byte interrupt gate. RDI=vector, RSI=handler address.
+; Install a 64-bit available TSS descriptor in the bootstrap GDT, load it,
+; and provide independent stacks for ring transitions and critical exceptions.
+setup_tss:
+    lea rdi, [tss64]
+    xor eax, eax
+    mov ecx, 104 / 8
+    cld
+    rep stosq
+
+    lea rax, [privilege_stack_top]
+    mov [tss64 + 4], rax         ; RSP0
+    lea rax, [double_fault_stack_top]
+    mov [tss64 + 36], rax        ; IST1
+    lea rax, [general_protection_stack_top]
+    mov [tss64 + 44], rax        ; IST2
+    lea rax, [page_fault_stack_top]
+    mov [tss64 + 52], rax        ; IST3
+    mov word [tss64 + 102], 104  ; no I/O bitmap (base is beyond TSS limit)
+
+    ; 16-byte 64-bit TSS descriptor: limit=103, type=available TSS (0x89).
+    lea rax, [tss64]
+    mov rdx, rax
+    and rdx, 0xFFFFFF
+    shl rdx, 16
+    or rdx, 0x0000890000000067
+    mov rcx, rax
+    shr rcx, 24
+    and rcx, 0xFF
+    shl rcx, 56
+    or rdx, rcx
+    mov [gdt64_tss_descriptor], rdx
+    shr rax, 32
+    mov [gdt64_tss_descriptor + 8], rax
+
+    mov ax, 0x18
+    ltr ax
+    ret
+
+; RDI=vector, RSI=handler address, RDX=IST index (0 means current stack).
 idt_set_gate:
     push rax
     push rbx
@@ -66,7 +123,7 @@ idt_set_gate:
     add rbx, rax
     mov word [rbx], si
     mov word [rbx + 2], 0x08
-    mov byte [rbx + 4], 0
+    mov byte [rbx + 4], dl
     mov byte [rbx + 5], 0x8E
     shr rsi, 16
     mov word [rbx + 6], si
@@ -133,5 +190,19 @@ idtr:
     dq idt_table
 
 section .bss
-align 16
+alignb 16
 idt_table: resb 4096
+alignb 16
+tss64: resb 104
+alignb 16
+privilege_stack: resb 16384
+privilege_stack_top:
+alignb 16
+double_fault_stack: resb 16384
+double_fault_stack_top:
+alignb 16
+general_protection_stack: resb 16384
+general_protection_stack_top:
+alignb 16
+page_fault_stack: resb 16384
+page_fault_stack_top:

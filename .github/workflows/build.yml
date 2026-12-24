@@ -18,7 +18,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y nasm grub-pc-bin xorriso mtools dosfstools qemu-system-x86
       - name: Build kernel and bootable ISO
-        run: make clean iso NASMFLAGS="-f elf64 -g -F dwarf -DASMP_DEBUGCON -DASMP_NASM_AUTOTEST -DASMP_USB_AUTOTEST"
+        run: make clean iso NASMFLAGS="-f elf64 -g -F dwarf -DASMP_DEBUGCON -DASMP_MEMORY_AUTOTEST -DASMP_NASM_AUTOTEST -DASMP_USB_AUTOTEST"
       - name: Validate Multiboot2 kernel
         run: grub-file --is-x86-multiboot2 build/asmp-kernel.elf
       - name: Assemble real NASM smoke program
@@ -29,40 +29,64 @@ jobs:
         run: |
           truncate -s 64M build/usb-test.img
           mkfs.fat -F 32 -n ASMPUSB build/usb-test.img
-      - name: QEMU boot, built-in NASM and EHCI storage smoke tests
+      - name: QEMU memory matrix and kernel smoke tests
         shell: bash
         run: |
-          set +e
-          timeout 20s qemu-system-x86_64 \
-            -machine pc,usb=off -m 64M -cdrom build/asmp-os.iso -boot d \
-            -display none -monitor none -serial none \
-            -drive if=none,id=stick,format=raw,file=build/usb-test.img \
-            -device usb-ehci,id=ehci \
-            -device usb-storage,bus=ehci.0,drive=stick \
-            -debugcon file:build/qemu-debug.log \
-            -global isa-debugcon.iobase=0xe9 -no-reboot -no-shutdown
-          rc=$?
-          set -e
-          if [ "$rc" -ne 124 ]; then
-            echo "QEMU did not remain in the expected kernel shell (exit=$rc)"
-            cat build/qemu-debug.log || true
-            exit 1
-          fi
-          echo "===== QEMU debug console ====="
-          cat build/qemu-debug.log || true
-          echo "===== end QEMU debug console ====="
-          grep -q "ASMP-OS" build/qemu-debug.log
-          grep -q "ASMP>" build/qemu-debug.log
-          grep -q "ASMP NASM-subset: assembled" build/qemu-debug.log
-          grep -q "RAX = 0x0000000000000062" build/qemu-debug.log
-          grep -q "MSC: READ(10) sector 0 verification passed" build/qemu-debug.log
-          grep -q "FAT32: volume mounted over USB block device" build/qemu-debug.log
-          grep -q "FAT32: file create/write/read/compare passed" build/qemu-debug.log
-          grep -q "USB Mass Storage: SCSI disk registered" build/qemu-debug.log
-          mdir -i build/usb-test.img ::/ASMPTEST.TXT
-          mcopy -i build/usb-test.img ::/ASMPTEST.TXT build/asmp-fat32-readback.txt
-          grep -q "ASMP-OS FAT32 persistence test" build/asmp-fat32-readback.txt
-      - name: Upload build artifacts
+          set -euo pipefail
+          for ram in 32M 64M 128M 512M; do
+            log="build/qemu-memory-$ram.log"
+            qemu_args=(
+              -machine pc,usb=off
+              -m "$ram"
+              -cdrom build/asmp-os.iso
+              -boot d
+              -display none
+              -monitor none
+              -serial none
+              -debugcon "file:$log"
+              -global isa-debugcon.iobase=0xe9
+              -no-reboot
+              -no-shutdown
+            )
+            if [ "$ram" = "64M" ]; then
+              qemu_args+=(
+                -drive if=none,id=stick,format=raw,file=build/usb-test.img
+                -device usb-ehci,id=ehci
+                -device usb-storage,bus=ehci.0,drive=stick
+              )
+            fi
+
+            set +e
+            timeout 120s qemu-system-x86_64 "\${qemu_args[@]}"
+            rc=$?
+            set -e
+            if [ "$rc" -ne 124 ]; then
+              echo "QEMU did not remain in the expected shell for $ram (exit=$rc)"
+              cat "$log" || true
+              exit 1
+            fi
+
+            echo "===== $ram debug console ====="
+            cat "$log"
+            echo "===== end $ram debug console ====="
+            grep -q "PMM: Multiboot2 memory map parsed" "$log"
+            grep -q "MEMTEST: alloc/free/double-free passed" "$log"
+            grep -q "MEMTEST: exhaustion/recovery passed" "$log"
+            grep -q "ASMP NASM-subset: assembled" "$log"
+            grep -q "RAX = 0x0000000000000062" "$log"
+            grep -q "ASMP>" "$log"
+
+            if [ "$ram" = "64M" ]; then
+              grep -q "MSC: READ(10) sector 0 verification passed" "$log"
+              grep -q "FAT32: volume mounted over USB block device" "$log"
+              grep -q "FAT32: file create/write/read/compare passed" "$log"
+              grep -q "USB Mass Storage: SCSI disk registered" "$log"
+              mdir -i build/usb-test.img ::/ASMPTEST.TXT
+              mcopy -i build/usb-test.img ::/ASMPTEST.TXT build/asmp-fat32-readback.txt
+              grep -q "ASMP-OS FAT32 persistence test" build/asmp-fat32-readback.txt
+            fi
+          done
+      - name: Upload ISO, kernel and QEMU logs
         uses: actions/upload-artifact@v4
         with:
           name: asmp-os-x86_64
@@ -70,4 +94,6 @@ jobs:
             build/asmp-os.iso
             build/asmp-kernel.elf
             build/nasm_smoke.bin
+            build/qemu-memory-*.log
+            build/asmp-fat32-readback.txt
           if-no-files-found: error

@@ -20,8 +20,8 @@ section .text.boot
 _start:
     cli
     cld
-    mov ebp, eax
-    mov esi, ebx
+    mov ebp, eax                 ; preserve Multiboot2 boot magic
+    mov esi, ebx                 ; preserve Multiboot2 information pointer
 
     ; Verify CPUID and the extended Long Mode feature before changing mode.
     pushfd
@@ -68,7 +68,7 @@ _start:
     or eax, 0x03
     mov [pdpt_table + 24], eax
 
-    ; Four contiguous page directories map the first 4 GiB with 2 MiB pages.
+    ; Four contiguous page directories map physical 0..4 GiB with 2 MiB pages.
     mov edi, page_directory0
     mov eax, 0x00000083       ; P | RW | PS in low dword of each 2 MiB PDE
     xor edx, edx
@@ -126,6 +126,8 @@ long_mode_entry:
     mov gs, ax
     mov rsp, boot_stack_top
     and rsp, -16
+
+    ; kernel_main follows the System V ABI: RDI=boot magic, RSI=MBI pointer.
     mov edi, ebp
     xor ebp, ebp
     call kernel_main
@@ -140,6 +142,10 @@ gdt64:
     dq 0
     dq 0x00AF9A000000FFFF
     dq 0x00CF92000000FFFF
+global gdt64_tss_descriptor
+gdt64_tss_descriptor:
+    dq 0
+    dq 0
 gdt64_end:
 gdt64_pointer:
     dw gdt64_end - gdt64 - 1

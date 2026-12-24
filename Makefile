@@ -12,6 +12,7 @@ ASM_SOURCES := \
     kernel/keyboard.asm \
     kernel/interrupts.asm \
     kernel/memory.asm \
+    kernel/memory_test.asm \
     kernel/fs.asm \
     kernel/runner.asm \
     kernel/editor.asm \

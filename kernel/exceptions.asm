@@ -53,7 +53,7 @@ EXCEPTION_ERROR   29
 EXCEPTION_ERROR   30
 EXCEPTION_NO_ERROR 31
 
-; Stack layout after saving registers:
+; After saving registers:
 ; [rsp+120]=vector, [rsp+128]=error, [rsp+136]=RIP.
 exception_common:
     cld
@@ -107,6 +107,20 @@ exception_dispatch:
     mov rdi, [rdx + rax * 8]
     call screen_print
 
+    ; Extra context for the two most important kernel-protection faults.
+    mov eax, [rbx + 120]
+    cmp eax, 8
+    jne .check_gp
+    lea rdi, [msg_double_fault]
+    call screen_print
+    jmp .print_error
+.check_gp:
+    cmp eax, 13
+    jne .print_error
+    lea rdi, [msg_general_protection]
+    call screen_print
+
+.print_error:
     lea rdi, [msg_error]
     call screen_print
     mov rax, [rbx + 128]
@@ -117,6 +131,15 @@ exception_dispatch:
     mov rax, [rbx + 136]
     call screen_print_hex64
 
+    ; CR2 is defined for #PF and contains the faulting linear address.
+    cmp dword [rbx + 120], 14
+    jne .halt_message
+    lea rdi, [msg_cr2]
+    call screen_print
+    mov rax, cr2
+    call screen_print_hex64
+
+.halt_message:
     lea rdi, [msg_halted]
     call screen_print
 .halt_forever:
@@ -126,8 +149,11 @@ exception_dispatch:
 
 section .rodata
 msg_exception: db 10,'ASMP-OS FATAL CPU EXCEPTION: ',0
+msg_double_fault: db 10,'Double Fault: dedicated IST1 stack was used.',0
+msg_general_protection: db 10,'General Protection Fault: dedicated IST2 stack was used.',0
 msg_error:     db 10,'Error code: ',0
 msg_rip:       db 10,'Instruction pointer: ',0
+msg_cr2:       db 10,'Page-fault linear address (CR2): ',0
 msg_halted:    db 10,'Kernel halted to prevent further damage.',10,0
 
 exception_names:

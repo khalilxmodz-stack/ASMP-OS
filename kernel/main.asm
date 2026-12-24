@@ -9,6 +9,9 @@ section .text
  extern keyboard_init
  extern interrupts_init
  extern shell_run
+%ifdef ASMP_MEMORY_AUTOTEST
+ extern memory_selftest
+%endif
 %ifdef ASMP_NASM_AUTOTEST
  extern nasm_vm_selftest
 %endif
@@ -18,10 +21,21 @@ section .text
 %endif
 
 kernel_main:
-    sub rsp, 8                 ; align stack before nested calls
+    push r12
+    push r13
+    sub rsp, 8                 ; keep 16-byte alignment before calls
+    mov r12, rdi               ; Multiboot2 magic
+    mov r13, rsi               ; Multiboot2 information structure
     cli
     call screen_clear
+
+    mov rdi, r12
+    mov rsi, r13
     call memory_init
+%ifdef ASMP_MEMORY_AUTOTEST
+    call memory_selftest
+%endif
+
     call fs_init
     call keyboard_init
     lea rdi, [msg_banner]
@@ -49,6 +63,7 @@ msg_banner:
     db '               ASMP-OS',10
     db '========================================',10,10,0
 msg_boot_info:
-    db 'Assembly Programming OS - x86_64 prototype',10
+    db 'Assembly Programming OS - x86_64 text-mode kernel',10
     db 'Kernel: NASM | Shell: help | Files: USB FAT32 + temporary RAMFS',10
+    db 'No graphical desktop or GUI is planned.',10
     db 'Type help to begin.',10,10,0
