@@ -102,19 +102,25 @@ memory_selftest:
     mov rdx, 0x8000000000000003
     call vm_map_page
     test eax, eax
-    jnz .test_failed
+    jnz .vm_map_failed
+    lea rdi, [msg_vm_map_pass]
+    call screen_print
     mov rdi, 0x0000003000000000
     call vm_translate
     cmp rax, r14
-    jne .test_failed
+    jne .vm_translate_failed
+    lea rdi, [msg_vm_translate_pass]
+    call screen_print
     mov rdi, 0x0000003000000000
     call vm_unmap_page
     cmp rax, r14
-    jne .test_failed
+    jne .vm_unmap_failed
+    lea rdi, [msg_vm_unmap_pass]
+    call screen_print
     mov rdi, 0x0000003000000000
     call vm_translate
     test rax, rax
-    jnz .test_failed
+    jnz .vm_stale_mapping
     mov rdi, r14
     call free_page
     cmp eax, 1
@@ -172,6 +178,23 @@ memory_selftest:
     xor eax, eax
     jmp .test_done
 
+.vm_map_failed:
+    lea rdi, [msg_vm_map_failed]
+    call screen_print
+    jmp .test_failed
+.vm_translate_failed:
+    lea rdi, [msg_vm_translate_failed]
+    call screen_print
+    jmp .test_failed
+.vm_unmap_failed:
+    lea rdi, [msg_vm_unmap_failed]
+    call screen_print
+    jmp .test_failed
+.vm_stale_mapping:
+    lea rdi, [msg_vm_stale_failed]
+    call screen_print
+    jmp .test_failed
+
 .test_failed:
     lea rdi, [msg_test_failed]
     call screen_print
@@ -188,5 +211,12 @@ section .rodata
 msg_basic_pass: db 'MEMTEST: alloc/free/double-free passed.',10,0
 msg_kfree_pass: db 'MEMTEST: kfree reuse/coalesce/double-free passed.',10,0
 msg_vm_pass: db 'VMTEST: 4 KiB map/translate/unmap passed.',10,0
+msg_vm_map_pass: db 'VMTEST: map passed.',10,0
+msg_vm_translate_pass: db 'VMTEST: translate passed.',10,0
+msg_vm_unmap_pass: db 'VMTEST: unmap passed.',10,0
+msg_vm_map_failed: db 'VMTEST: map failed.',10,0
+msg_vm_translate_failed: db 'VMTEST: translation mismatch.',10,0
+msg_vm_unmap_failed: db 'VMTEST: unmap mismatch.',10,0
+msg_vm_stale_failed: db 'VMTEST: stale mapping after unmap.',10,0
 msg_exhaust_pass: db 'MEMTEST: exhaustion/recovery passed.',10,0
 msg_test_failed: db 'MEMTEST: FAILED.',10,0
