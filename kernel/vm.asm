@@ -341,6 +341,7 @@ vm_map_page:
     push r12
     push r13
     push r14
+    sub rsp, 8
     mov r12, rdi
     mov r13, rsi
     mov r14, rdx
@@ -377,6 +378,7 @@ vm_map_page:
 .map_failed:
     mov eax, -1
 .map_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12
@@ -387,6 +389,7 @@ vm_map_page:
 vm_unmap_page:
     push rbx
     push r12
+    sub rsp, 8
     mov r12, rdi
     test r12, 0xFFF
     jnz .unmap_failed
@@ -407,6 +410,7 @@ vm_unmap_page:
 .unmap_failed:
     xor eax, eax
 .unmap_done:
+    add rsp, 8
     pop r12
     pop rbx
     ret
@@ -415,6 +419,7 @@ vm_unmap_page:
 vm_translate:
     push rbx
     push r12
+    sub rsp, 8
     mov r12, rdi
     mov rdi, r12
     xor esi, esi
@@ -433,6 +438,7 @@ vm_translate:
 .translate_failed:
     xor eax, eax
 .translate_done:
+    add rsp, 8
     pop r12
     pop rbx
     ret
@@ -442,6 +448,7 @@ vm_translate:
 vm_prepare_range:
     push r12
     push r13
+    sub rsp, 8
     mov r12, rdi
     mov r13, rsi
     and r12, -4096
@@ -459,6 +466,7 @@ vm_prepare_range:
     add r12, 4096
     jmp .prepare_loop
 .prepare_done:
+    add rsp, 8
     pop r13
     pop r12
     ret
@@ -526,6 +534,7 @@ vm_create_address_space:
     push r12
     push r13
     push r14
+    sub rsp, 8
     call alloc_page
     test rax, rax
     jz .space_failed
@@ -559,6 +568,7 @@ vm_create_address_space:
 .space_failed:
     xor eax, eax
 .space_done:
+    add rsp, 8
     pop r14
     pop r13
     pop r12
