@@ -10,6 +10,7 @@ default rel
 section .text
 global vm_init
 global vm_map_page
+global vm_map_page_in_space
 global vm_unmap_page
 global vm_translate
 global vm_protect_range
@@ -380,6 +381,32 @@ vm_map_page:
     mov eax, -1
 .map_done:
     add rsp, 8
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+; vm_map_page_in_space(RDI=root, RSI=VA, RDX=PA, RCX=flags) -> EAX=0/-1.
+; Temporarily activates the supplied address space while constructing its tables.
+vm_map_page_in_space:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12, rdi
+    mov r13, rsi
+    mov r14, rdx
+    mov r15, rcx
+    mov rbx, cr3
+    mov cr3, r12
+    mov rdi, r13
+    mov rsi, r14
+    mov rdx, r15
+    call vm_map_page
+    mov cr3, rbx
+    pop r15
     pop r14
     pop r13
     pop r12

@@ -19,6 +19,8 @@ ASMP-OS is designed as a keyboard-driven, text-mode operating system with a shel
 - Page-backed kernel heap: kmalloc() obtains contiguous page runs from the PMM, uses 16-byte-aligned boundary-tag blocks, and supports kfree() with adjacent-block coalescing and double-free rejection.
 - Kernel, low-memory, Multiboot2 information and Multiboot2 module ranges are excluded from the free-page pool.
 - TSS with RSP0 and separate IST stacks for Double Fault, General Protection Fault and Page Fault handling.
+- Fixed-size process/task table and a cooperative round-robin scheduler with per-task kernel stacks and callee-saved context switching.
+- Independent user address-space roots, a Ring 3 entry path using IRETQ, and an int 0x80 system-call gate for a user-mode write/exit self-test.
 - IDT entries and fatal CPU-exception diagnostics for vectors 0–31; Page Fault output includes CR2.
 - 8259 PIC remapping and a keyboard IRQ1 entry stub with aligned register-preserving dispatch.
 - Legacy 8042/PS/2 keyboard initialization, 128-byte scan-code queue, Set-1 US keymap, Shift/Caps/Ctrl/Alt state, F1-F12 and navigation tokens.
@@ -86,7 +88,8 @@ To record a real-hardware test, add the exact PC/motherboard model, CPU, firmwar
 - The allocator is limited to the first 4 GiB because that is the region identity-mapped by the bootstrap. Physical RAM above 4 GiB is ignored.
 - The bootstrap still identity-maps the first 4 GiB. The VM manager splits only the 2 MiB regions that need 4 KiB granularity; it is not yet a general-purpose physical-memory manager and RAM above 4 GiB is ignored.
 - NX is enabled only on CPUs that advertise the NX feature. Without NX, the kernel still applies read-only text/rodata mappings, but execute-disable protection is unavailable.
-- Kernel page tables currently use a shared supervisor identity map. Per-process address spaces and user-mode execution are the next process-management milestone.
+- Kernel page tables currently share the supervisor identity map. The process self-test demonstrates one independent user address space; a general ELF loader and process reaper are not implemented yet.
+- The scheduler is cooperative: tasks yield explicitly. Preemptive time slicing, timer IRQ scheduling, complete per-process kernel stacks for concurrent user processes, and a stable public syscall ABI remain future work.
 - The heap coalesces and reuses free blocks, but does not yet return completely empty chunks to the PMM and does not provide slab caches. Large allocations still need contiguous physical pages.
 
 ### USB and persistent storage
@@ -135,7 +138,7 @@ Type the ASM-Lite example in docs/ASM-LITE.md. F2 saves to the mounted USB FAT32
 ## Roadmap
 
 1. Add a higher-half kernel, full physical-memory support above 4 GiB, page-table reclamation, and per-process address-space isolation.
-2. Add a preemptive timer-driven scheduler, process cleanup/reaping, and complete system-call validation.
+2. Add preemptive timer-driven scheduling, complete process teardown, ELF loading, and a stable validated system-call ABI.
 3. Complete UHCI/OHCI enumeration, USB hub support, BOT recovery, hotplug, and physical-hardware testing.
 4. Extend FAT32 with subdirectories, VFAT long filenames, directory creation/removal, and consistency checks.
 5. Keep the official NASM assembler available as the complete host-side toolchain; replacing the in-kernel educational subset requires a dedicated port/integration project.

@@ -6,6 +6,9 @@ section .text
  extern screen_print
  extern memory_init
 extern vm_init
+extern process_manager_init
+extern process_scheduler_selftest
+extern process_user_selftest
  extern fs_init
  extern keyboard_init
  extern interrupts_init
@@ -34,6 +37,8 @@ kernel_main:
     mov rsi, r13
     call memory_init
     call vm_init
+    call process_manager_init
+    call process_scheduler_selftest
 %ifdef ASMP_MEMORY_AUTOTEST
     call memory_selftest
 %endif
@@ -53,6 +58,7 @@ kernel_main:
 %endif
     call interrupts_init
     sti
+    call process_user_selftest
 %ifdef ASMP_USB_AUTOTEST
     lea rdi, [msg_usb_test_start]
     call screen_print

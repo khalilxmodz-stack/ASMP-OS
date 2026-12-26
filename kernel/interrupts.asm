@@ -4,6 +4,7 @@ default rel
 section .text
  global interrupts_init
  extern keyboard_irq_push
+ extern process_int80_stub
  extern gdt64_tss_descriptor
  extern isr0, isr1, isr2, isr3, isr4, isr5, isr6, isr7
  extern isr8, isr9, isr10, isr11, isr12, isr13, isr14, isr15
@@ -46,6 +47,13 @@ interrupts_init:
     lea rsi, [irq1_stub]
     xor edx, edx
     call idt_set_gate
+
+    ; Ring 3 may invoke the kernel system-call gate at vector 0x80.
+    mov edi, 0x80
+    lea rsi, [process_int80_stub]
+    xor edx, edx
+    call idt_set_gate
+    mov byte [idt_table + 0x80 * 16 + 5], 0xEE
     lidt [idtr]
 
     ; Remap both 8259 PICs to vectors 0x20 and 0x28.
