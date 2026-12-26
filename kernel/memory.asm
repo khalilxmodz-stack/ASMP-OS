@@ -17,6 +17,7 @@ global free_page
 global pmm_free_page
 global pmm_get_free_page_count
 global kmalloc
+global kfree
 
 extern screen_print
 extern screen_print_hex64
@@ -447,10 +448,11 @@ pmm_alloc_contiguous_pages:
     ret
 
 ; ---------------------------------------------------------------------------
-; kmalloc(RDI=bytes) -> 16-byte-aligned virtual pointer or NULL.
-; Heap chunks are contiguous physical runs allocated by the PMM. They are
-; already mapped by the bootstrap's 0..4 GiB identity map and are zeroed.
-; The simple bump heap intentionally has no kfree() yet.
+; ---------------------------------------------------------------------------
+; Heap block layout (16-byte aligned):
+;   +0 qword: total block size, bit 0 = allocated
+;   +8 qword: previous physical block size (0 for first block)
+; The heap uses contiguous PMM-backed chunks and coalesces adjacent frees.
 ; ---------------------------------------------------------------------------
 kmalloc:
     push rbx
@@ -462,36 +464,81 @@ kmalloc:
     cli
     sub rsp, 8
 
-    mov r12, rdi
-    test r12, r12
+    test rdi, rdi
     jz .heap_failed
-    add r12, 15
+    mov r12, rdi
+    add r12, 31
     jc .heap_failed
     and r12, -16
-
+    cmp r12, 16
+    jae .heap_size_ready
+    mov r12, 32
+.heap_size_ready:
     xor r13d, r13d
     mov r14, [heap_chunk_count]
-.heap_scan:
+
+.heap_scan_chunk:
     cmp r13, r14
     jae .heap_grow
     imul rax, r13, 24
     lea rbx, [heap_chunks + rax]
-    mov r15, [rbx + 16]           ; used bytes
-    add r15, 15
-    jc .heap_next
-    and r15, -16
-    mov rdx, r15
-    add rdx, r12                  ; new used offset
-    jc .heap_next
-    cmp rdx, [rbx + 8]            ; chunk capacity
-    ja .heap_next
-    mov [rbx + 16], rdx
-    mov rax, [rbx]
+    mov r15, [rbx]
+    mov rax, [rbx + 8]
     add rax, r15
+    jc .heap_next_chunk
+    mov [heap_scan_end], rax
+
+.heap_scan_block:
+    cmp r15, [heap_scan_end]
+    jae .heap_next_chunk
+    mov rdx, [r15]
+    mov rcx, rdx
+    and rcx, -16
+    cmp rcx, 16
+    jb .heap_next_chunk
+    lea rax, [r15 + rcx]
+    cmp rax, [heap_scan_end]
+    ja .heap_next_chunk
+    test dl, 1
+    jnz .heap_skip_block
+    cmp rcx, r12
+    jb .heap_skip_block
+
+    mov rdx, rcx
+    sub rdx, r12
+    cmp rdx, 32
+    jb .heap_use_whole
+    mov qword [r15], r12
+    or qword [r15], 1
+    lea rax, [r15 + r12]
+    mov [rax], rdx
+    mov [rax + 8], r12
+    lea rcx, [rax + rdx]
+    cmp rcx, [heap_scan_end]
+    jae .heap_alloc_done
+    mov [rcx + 8], rdx
+    jmp .heap_alloc_done
+
+.heap_use_whole:
+    mov rdx, rcx
+    or rdx, 1
+    mov [r15], rdx
+    lea rax, [r15 + rcx]
+    cmp rax, [heap_scan_end]
+    jae .heap_alloc_done
+    mov [rax + 8], rcx
+
+.heap_alloc_done:
+    lea rax, [r15 + 16]
     jmp .heap_done
-.heap_next:
+
+.heap_skip_block:
+    add r15, rcx
+    jmp .heap_scan_block
+
+.heap_next_chunk:
     inc r13
-    jmp .heap_scan
+    jmp .heap_scan_chunk
 
 .heap_grow:
     cmp r14, HEAP_MAX_CHUNKS
@@ -504,16 +551,14 @@ kmalloc:
     jae .heap_pages_ready
     mov eax, HEAP_GROWTH_PAGES
 .heap_pages_ready:
-    mov r15, rax                  ; pages in the new heap chunk
+    mov r15, rax
     mov rdi, r15
     call pmm_alloc_contiguous_pages
     test rax, rax
     jz .heap_failed
-    mov r13, rax                  ; chunk base
+    mov r13, rax
     mov r14, r15
-    shl r14, PMM_PAGE_SHIFT       ; chunk capacity in bytes
-
-    ; Zero the complete chunk before exposing any part of it to the kernel.
+    shl r14, PMM_PAGE_SHIFT
     mov rdi, r13
     xor eax, eax
     mov rcx, r14
@@ -526,15 +571,125 @@ kmalloc:
     lea rbx, [heap_chunks + rax]
     mov [rbx], r13
     mov [rbx + 8], r14
-    mov [rbx + 16], r12
+    mov qword [rbx + 16], 0
+    mov [r13], r14
+    mov qword [r13 + 8], 0
     inc qword [heap_chunk_count]
-    mov rax, r13
-    jmp .heap_done
+    jmp .heap_size_ready
 
 .heap_failed:
     xor eax, eax
 .heap_done:
     add rsp, 8
+    popfq
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+; kfree(pointer) -> 1 on success, 0 for invalid or already-freed pointer.
+kfree:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    pushfq
+    cli
+    mov r12, rdi
+    test r12, r12
+    jz .free_heap_failed
+    test r12, 0xF
+    jnz .free_heap_failed
+
+    xor r13d, r13d
+    mov r14, [heap_chunk_count]
+.find_heap_chunk:
+    cmp r13, r14
+    jae .free_heap_failed
+    imul rax, r13, 24
+    lea rbx, [heap_chunks + rax]
+    mov r15, [rbx]
+    mov rax, [rbx + 8]
+    add rax, r15
+    jc .next_heap_chunk
+    lea rdx, [r15 + 16]
+    cmp r12, rdx
+    jb .next_heap_chunk
+    cmp r12, rax
+    jae .next_heap_chunk
+    mov r14, rbx               ; retain this chunk's metadata pointer
+    jmp .found_heap_chunk
+.next_heap_chunk:
+    inc r13
+    jmp .find_heap_chunk
+
+.found_heap_chunk:
+    mov rbx, r12
+    sub rbx, 16
+    mov rax, [rbx]
+    test al, 1
+    jz .free_heap_failed
+    mov rdx, rax
+    and rdx, -16
+    cmp rdx, 32
+    jb .free_heap_failed
+    lea rax, [rbx + rdx]
+    mov rcx, [r14]
+    add rcx, [r14 + 8]
+    cmp rax, rcx
+    ja .free_heap_failed
+
+    mov [rbx], rdx             ; mark free
+
+    ; Coalesce the next block when it is free.
+    lea rax, [rbx + rdx]
+    cmp rax, rcx
+    jae .coalesce_previous
+    mov rsi, [rax]
+    test sil, 1
+    jnz .coalesce_previous
+    and rsi, -16
+    cmp rsi, 16
+    jb .free_heap_failed
+    add rdx, rsi
+    mov [rbx], rdx
+
+.coalesce_previous:
+    mov rax, [rbx + 8]
+    test rax, rax
+    jz .update_following
+    mov rsi, [r14]
+    mov rdi, rbx
+    sub rdi, rax
+    cmp rdi, rsi
+    jb .update_following
+    mov rsi, [rdi]
+    test sil, 1
+    jnz .update_following
+    and rsi, -16
+    cmp rsi, 16
+    jb .free_heap_failed
+    add rsi, rdx
+    mov [rdi], rsi
+    mov rbx, rdi
+    mov rdx, rsi
+
+.update_following:
+    mov rcx, [r14]
+    add rcx, [r14 + 8]
+    lea rax, [rbx + rdx]
+    cmp rax, rcx
+    jae .free_heap_ok
+    mov [rax + 8], rdx
+.free_heap_ok:
+    mov eax, 1
+    jmp .free_heap_done
+.free_heap_failed:
+    xor eax, eax
+.free_heap_done:
     popfq
     pop r15
     pop r14
@@ -558,6 +713,7 @@ pmm_free_count:   resq 1
 pmm_search_hint:  resq 1
 pmm_mbi_size:     resq 1
 heap_chunk_count: resq 1
+heap_scan_end:    resq 1
 pmm_ready:        resb 1
 pmm_map_found:    resb 1
 alignb 16

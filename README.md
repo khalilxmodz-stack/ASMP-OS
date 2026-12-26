@@ -10,11 +10,13 @@ ASMP-OS is designed as a keyboard-driven, text-mode operating system with a shel
 
 ## Current kernel features
 
-- Multiboot2 bootstrap with CPUID/Long Mode detection and identity mapping of physical addresses 0..4 GiB using 2 MiB pages.
+- Multiboot2 bootstrap with CPUID/Long Mode detection and an initial identity map of physical addresses 0..4 GiB using 2 MiB pages.
+- Virtual-memory manager with on-demand 2 MiB-to-4 KiB page-table splitting, 4 KiB map/unmap/translate APIs, and private user-space page-table roots that share only the supervisor kernel identity map.
+- NXE detection and activation where supported; kernel .text is read-only/executable, .rodata is read-only/NX, and .data/.bss are writable/NX. CR0.WP enforces read-only mappings.
 - NASM x86_64 kernel, VGA text console and command shell.
 - Multiboot2 memory-map parsing with validation of tag boundaries and memory-map entry sizes.
 - Physical Memory Manager (PMM) with a 4 GiB frame bitmap, reserved-memory tracking, zeroed alloc_page(), validated free_page() and double-free rejection.
-- Page-backed kernel heap: kmalloc() obtains contiguous physical page runs from the PMM and uses the existing identity map. Allocations are 16-byte aligned.
+- Page-backed kernel heap: kmalloc() obtains contiguous page runs from the PMM, uses 16-byte-aligned boundary-tag blocks, and supports kfree() with adjacent-block coalescing and double-free rejection.
 - Kernel, low-memory, Multiboot2 information and Multiboot2 module ranges are excluded from the free-page pool.
 - TSS with RSP0 and separate IST stacks for Double Fault, General Protection Fault and Page Fault handling.
 - IDT entries and fatal CPU-exception diagnostics for vectors 0–31; Page Fault output includes CR2.
@@ -37,8 +39,9 @@ The current bootstrap maps the first 4 GiB identically, so the PMM only returns 
 | alloc_page() | Returns a zeroed, 4096-byte-aligned physical address, or 0 when no frame is available. |
 | free_page(address) | Returns 1 on success and 0 for an invalid, reserved, unowned or already-freed page. |
 | kmalloc(bytes) | Returns a 16-byte-aligned pointer backed by real contiguous physical pages, or 0 on failure. |
+| kfree(pointer) | Returns 1 when a live heap allocation is released and 0 for NULL, foreign, interior, or already-freed pointers. Freed blocks are coalesced and reused. |
 
-kmalloc() currently uses a simple page-backed bump heap. It has no kfree() yet, and its chunks remain reserved after allocation. The PMM distinguishes allocated pages from reserved pages, so callers cannot accidentally return the kernel image or boot structures through free_page().
+The heap uses boundary tags within contiguous page-backed chunks. kfree() makes blocks reusable and coalesces adjacent free blocks. Empty heap chunks currently remain owned by the heap rather than being returned to the PMM. The PMM distinguishes allocated pages from reserved pages, so callers cannot accidentally return the kernel image or boot structures through free_page().
 
 ## Build
 
@@ -63,19 +66,28 @@ The CI workflow boots the same ISO under QEMU with **32 MiB, 64 MiB, 128 MiB and
 - Allocation of distinct, aligned, zeroed pages.
 - Write/read validation, normal release and double-free rejection.
 - Page-backed kmalloc() alignment and writability.
+- kfree() reuse, coalescing, invalid-free and double-free handling.
+- A 4 KiB virtual mapping, translation and unmapping round trip.
 - Exhaustion behavior: alloc_page() must return 0 when no free frames remain.
 - Recovery: all test frames are returned and the original free-page count is restored.
 
 The 64 MiB run also attaches a disposable USB Mass Storage image and checks EHCI, FAT32 create/write/read/compare and host-side readback. QEMU tests do not replace testing on physical USB controllers and real hardware.
+
+## Hardware validation
+
+**Physical-hardware boot validation is pending.** The currently published verification is the automated QEMU boot/test matrix in GitHub Actions. No physical-PC model, firmware configuration, or hardware boot log has yet been recorded in this repository. Please do not interpret QEMU success as proof of a successful physical-hardware boot.
+
+To record a real-hardware test, add the exact PC/motherboard model, CPU, firmware mode (Legacy BIOS or UEFI/CSM), boot medium, test date, and a photograph or serial/debug log to a release or the hardware-test report.
 
 ## Important limitations
 
 ### Memory and paging
 
 - The allocator is limited to the first 4 GiB because that is the region identity-mapped by the bootstrap. Physical RAM above 4 GiB is ignored.
-- The current page tables use 2 MiB identity mappings with writable and executable permissions. PMM reservations stop the allocator from reusing kernel/boot pages, but page-level read-only, NX, user/supervisor isolation and a higher-half kernel are not implemented.
-- kmalloc() has no free operation or slab allocator yet. Large heap requests need a contiguous physical run.
-- There is no userspace or privilege-separated process model yet.
+- The bootstrap still identity-maps the first 4 GiB. The VM manager splits only the 2 MiB regions that need 4 KiB granularity; it is not yet a general-purpose physical-memory manager and RAM above 4 GiB is ignored.
+- NX is enabled only on CPUs that advertise the NX feature. Without NX, the kernel still applies read-only text/rodata mappings, but execute-disable protection is unavailable.
+- Kernel page tables currently use a shared supervisor identity map. Per-process address spaces and user-mode execution are the next process-management milestone.
+- The heap coalesces and reuses free blocks, but does not yet return completely empty chunks to the PMM and does not provide slab caches. Large allocations still need contiguous physical pages.
 
 ### USB and persistent storage
 
@@ -121,15 +133,15 @@ Type the ASM-Lite example in docs/ASM-LITE.md. F2 saves to the mounted USB FAT32
 
 ## Roadmap
 
-1. Add page-table management, 4 KiB mappings, NX/read-only kernel sections and a higher-half virtual-memory layout.
-2. Add a reclaimable heap (kfree), slab allocation and allocator diagnostics.
-3. Complete UHCI/OHCI enumeration, USB hub support, BOT recovery and physical-hardware testing.
-4. Extend FAT32 with subdirectories and VFAT long filenames.
-5. Expand the standalone NASM application and safe executable loader.
+1. Add a higher-half kernel, full physical-memory support above 4 GiB, page-table reclamation, and per-process address-space isolation.
+2. Add a preemptive timer-driven scheduler, process cleanup/reaping, and complete system-call validation.
+3. Complete UHCI/OHCI enumeration, USB hub support, BOT recovery, hotplug, and physical-hardware testing.
+4. Extend FAT32 with subdirectories, VFAT long filenames, directory creation/removal, and consistency checks.
+5. Keep the official NASM assembler available as the complete host-side toolchain; replacing the in-kernel educational subset requires a dedicated port/integration project.
 6. Add keyboard layouts and a full terminal line editor.
 
 **The project will remain text-mode; a GUI is outside its intended scope.**
 
 ## License
 
-The repository currently uses a restrictive evaluation-only license. Review LICENSE before reuse or redistribution.
+ASMP-OS is released under **The Unlicense**. The source is dedicated to the public domain to the extent permitted by law. See [LICENSE](LICENSE) and [unlicense.org](https://unlicense.org).

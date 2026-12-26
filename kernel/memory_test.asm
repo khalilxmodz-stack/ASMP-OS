@@ -6,6 +6,10 @@ global memory_selftest
 extern alloc_page
 extern free_page
 extern kmalloc
+extern kfree
+extern vm_map_page
+extern vm_unmap_page
+extern vm_translate
 extern pmm_get_free_page_count
 extern screen_print
 
@@ -68,6 +72,55 @@ memory_selftest:
     mov qword [rax], 0x48454150
     cmp qword [rax], 0x48454150
     jne .test_failed
+    mov r14, rax
+    mov rdi, r14
+    call kfree
+    cmp eax, 1
+    jne .test_failed
+    mov rdi, r14
+    call kfree
+    test eax, eax
+    jnz .test_failed
+    mov edi, 257
+    call kmalloc
+    cmp rax, r14
+    jne .test_failed
+    mov rdi, rax
+    call kfree
+    cmp eax, 1
+    jne .test_failed
+    lea rdi, [msg_kfree_pass]
+    call screen_print
+
+    ; Exercise a real 4 KiB mapping in a previously unused 192 GiB VA window.
+    call alloc_page
+    test rax, rax
+    jz .test_failed
+    mov r14, rax
+    mov rdi, 0x0000003000000000
+    mov rsi, r14
+    mov rdx, 0x8000000000000003
+    call vm_map_page
+    test eax, eax
+    jnz .test_failed
+    mov rdi, 0x0000003000000000
+    call vm_translate
+    cmp rax, r14
+    jne .test_failed
+    mov rdi, 0x0000003000000000
+    call vm_unmap_page
+    cmp rax, r14
+    jne .test_failed
+    mov rdi, 0x0000003000000000
+    call vm_translate
+    test rax, rax
+    jnz .test_failed
+    mov rdi, r14
+    call free_page
+    cmp eax, 1
+    jne .test_failed
+    lea rdi, [msg_vm_pass]
+    call screen_print
 
     lea rdi, [msg_basic_pass]
     call screen_print
@@ -133,5 +186,7 @@ memory_selftest:
 
 section .rodata
 msg_basic_pass: db 'MEMTEST: alloc/free/double-free passed.',10,0
+msg_kfree_pass: db 'MEMTEST: kfree reuse/coalesce/double-free passed.',10,0
+msg_vm_pass: db 'VMTEST: 4 KiB map/translate/unmap passed.',10,0
 msg_exhaust_pass: db 'MEMTEST: exhaustion/recovery passed.',10,0
 msg_test_failed: db 'MEMTEST: FAILED.',10,0

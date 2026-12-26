@@ -138,23 +138,29 @@ long_mode_entry:
 
 section .rodata align=8
 no_lm_message: db 'ASMP-OS requires CPU Long Mode (x86_64).',0
-gdt64:
-    dq 0
-    dq 0x00AF9A000000FFFF
-    dq 0x00CF92000000FFFF
-global gdt64_tss_descriptor
-gdt64_tss_descriptor:
-    dq 0
-    dq 0
-gdt64_end:
 gdt64_pointer:
     dw gdt64_end - gdt64 - 1
     dd gdt64
 
+section .data align=8
+gdt64:
+    dq 0
+    dq 0x00AF9A000000FFFF       ; kernel code, selector 0x08
+    dq 0x00CF92000000FFFF       ; kernel data, selector 0x10
+global gdt64_tss_descriptor
+gdt64_tss_descriptor:
+    dq 0
+    dq 0                        ; 64-bit TSS descriptor, selector 0x18
+    dq 0x00CFF2000000FFFF       ; user data, selector 0x2B
+    dq 0x00AFFA000000FFFF       ; user code, selector 0x33
+gdt64_end:
+
 section .bss align=4096
 align 4096
+global pml4_table
 pml4_table:       resb 4096
 align 4096
+global pdpt_table
 pdpt_table:       resb 4096
 align 4096
 page_directory0:  resb 4096

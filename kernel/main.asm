@@ -5,6 +5,7 @@ section .text
  extern screen_clear
  extern screen_print
  extern memory_init
+extern vm_init
  extern fs_init
  extern keyboard_init
  extern interrupts_init
@@ -32,6 +33,7 @@ kernel_main:
     mov rdi, r12
     mov rsi, r13
     call memory_init
+    call vm_init
 %ifdef ASMP_MEMORY_AUTOTEST
     call memory_selftest
 %endif
