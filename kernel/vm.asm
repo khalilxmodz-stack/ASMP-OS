@@ -56,7 +56,27 @@ vm_init:
     or rax, 1 << 16
     mov cr0, rax
 
-    ; Mark the four 1-GiB PDPT regions NX. Only .text is re-enabled below.
+    ; Split every kernel section while the inherited large mappings are still
+    ; executable. This prevents NX from being applied to the code currently
+    ; executing during early VM initialization.
+    lea rdi, [__multiboot_start]
+    lea rsi, [__multiboot_end]
+    call vm_prepare_range
+    lea rdi, [__text_start]
+    lea rsi, [__text_end]
+    call vm_prepare_range
+    lea rdi, [__rodata_start]
+    lea rsi, [__rodata_end]
+    call vm_prepare_range
+    lea rdi, [__data_start]
+    lea rsi, [__data_end]
+    call vm_prepare_range
+    lea rdi, [__bss_start]
+    lea rsi, [__bss_end]
+    call vm_prepare_range
+
+    ; Mark only still-huge 2 MiB mappings NX. Split tables are protected below
+    ; at the 4 KiB leaf level, so executable .text PTEs remain executable.
     cmp byte [vm_nx_active], 1
     jne .protect_sections
     lea rbx, [pdpt_table]
@@ -70,7 +90,10 @@ vm_init:
     mov rdi, rax
     mov ecx, 512
 .nx_pde_loop:
+    test byte [rdi], 0x80
+    jz .nx_skip_split_table
     bts qword [rdi], 63
+.nx_skip_split_table:
     add rdi, 8
     loop .nx_pde_loop
 .nx_next_pdpt:
@@ -412,6 +435,32 @@ vm_translate:
 .translate_done:
     pop r12
     pop rbx
+    ret
+
+; vm_prepare_range(RDI=start, RSI=end-exclusive) -> creates/splits all leaf tables
+; without changing the inherited leaf permissions.
+vm_prepare_range:
+    push r12
+    push r13
+    mov r12, rdi
+    mov r13, rsi
+    and r12, -4096
+    add r13, 4095
+    jc .prepare_done
+    and r13, -4096
+.prepare_loop:
+    cmp r12, r13
+    jae .prepare_done
+    mov rdi, r12
+    xor esi, esi
+    call vm_ensure_pte
+    test rax, rax
+    jz .prepare_done
+    add r12, 4096
+    jmp .prepare_loop
+.prepare_done:
+    pop r13
+    pop r12
     ret
 
 ; vm_protect_range(RDI=start, RSI=end-exclusive, RDX=PTE flags) -> EAX=0/-1.
