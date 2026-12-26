@@ -72,6 +72,8 @@ jobs:
             cat "$log"
             echo "===== end $ram debug console ====="
             grep -q "PMM: Multiboot2 memory map parsed" "$log"
+            grep -q "SCHED: two kernel tasks completed round-robin yields." "$log"
+            grep -q "USER: Ring 3 syscall write/exit passed." "$log"
             grep -q "MEMTEST: alloc/free/double-free passed" "$log"
             grep -q "MEMTEST: exhaustion/recovery passed" "$log"
             grep -q "NASM SELFTEST: starting" "$log"

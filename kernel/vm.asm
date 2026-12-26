@@ -355,6 +355,7 @@ vm_map_page:
     mov rdi, r12
     mov esi, r14d
     and esi, VM_USER
+    shr esi, 2                 ; vm_ensure_pte expects 1 for user access
     call vm_ensure_pte
     test rax, rax
     jz .map_failed

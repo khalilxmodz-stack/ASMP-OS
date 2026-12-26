@@ -182,6 +182,16 @@ scheduler_yield:
     jmp .yield_done
 
 .next_task_found:
+    ; If the current task is the only READY task, it can continue in place.
+    ; Avoid saving and restoring the same stack through stale RSP values.
+    cmp r12, -1
+    je .switch_to_new_task
+    cmp r14, r12
+    jne .switch_to_new_task
+    mov dword [rbx + 32], TASK_RUNNING
+    jmp .yield_done
+
+.switch_to_new_task:
     mov dword [rbx + 32], TASK_RUNNING
     mov [scheduler_current_task], r14
     mov rax, r14
