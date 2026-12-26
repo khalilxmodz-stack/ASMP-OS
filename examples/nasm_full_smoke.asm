@@ -17,7 +17,6 @@ asmp_nasm_full_smoke:
     add rax, [rdx]
     ret
 
-section .rodata
 align 8
 asmp_nasm_data:
     dq 1
