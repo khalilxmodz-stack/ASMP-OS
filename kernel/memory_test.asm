@@ -107,6 +107,16 @@ memory_selftest:
     call screen_print
     mov rdi, 0x0000003000000000
     call vm_translate
+    mov r12, rax
+    lea rdi, [msg_vm_actual]
+    call screen_print
+    mov rax, r12
+    call screen_print_hex64
+    lea rdi, [msg_vm_expected]
+    call screen_print
+    mov rax, r14
+    call screen_print_hex64
+    mov rax, r12
     cmp rax, r14
     jne .vm_translate_failed
     lea rdi, [msg_vm_translate_pass]
@@ -213,6 +223,8 @@ msg_kfree_pass: db 'MEMTEST: kfree reuse/coalesce/double-free passed.',10,0
 msg_vm_pass: db 'VMTEST: 4 KiB map/translate/unmap passed.',10,0
 msg_vm_map_pass: db 'VMTEST: map passed.',10,0
 msg_vm_translate_pass: db 'VMTEST: translate passed.',10,0
+msg_vm_actual: db 'VMTEST actual physical: ',0
+msg_vm_expected: db ' expected: ',0
 msg_vm_unmap_pass: db 'VMTEST: unmap passed.',10,0
 msg_vm_map_failed: db 'VMTEST: map failed.',10,0
 msg_vm_translate_failed: db 'VMTEST: translation mismatch.',10,0
