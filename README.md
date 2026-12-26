@@ -28,7 +28,7 @@ ASMP-OS is designed as a keyboard-driven, text-mode operating system with a shel
 - USB Mass Storage BOT, SCSI INQUIRY/READ CAPACITY, READ(10)/WRITE(10) and a checked 512-byte block-device layer.
 - FAT32 superfloppy/MBR mount, FAT-chain traversal and root-directory 8.3 file create/read/write for files up to 4096 bytes.
 - ASMP Editor F2 saves to mounted USB FAT32, falling back to temporary RAMFS. F5 calls a built-in NASM-syntax subset assembler and safe x86-64 VM.
-- A real NASM host-side build script compiles standalone ASM sources to flat binaries.
+- Full official NASM is available as a host-side assembler: assemble flat binaries or ELF64 objects, including macros and memory operands. The in-kernel F5 engine remains a restricted, non-privileged educational subset.
 
 ## Memory-management API
 
@@ -101,13 +101,14 @@ The host-controller bring-up assumes controller registers and DMA pages are iden
 
 The in-kernel F5 action uses a built-in **NASM-syntax subset assembler** that emits actual x86-64 instruction bytes and runs them in a restricted virtual CPU. It supports BITS 64, basic section/global/label lines, mov immediate to RAX/RBX/RCX/RDX, add/sub rax with an immediate, inc/dec rax, xor rax/rax, nop, hlt and ret. It is not the full official NASM assembler. The VM does not execute user bytes with kernel privilege.
 
-For real NASM compilation from the development environment:
+For the complete official NASM assembler on the development host (flat binary or ELF64 object):
 
 ~~~sh
-./tools/asmp-nasm-build.sh examples/nasm_smoke.asm build/nasm_smoke.bin
+./tools/asmp-nasm-assemble.sh elf64 examples/nasm_full_smoke.asm build/nasm_full_smoke.o
+./tools/asmp-nasm-assemble.sh bin examples/nasm_smoke.asm build/nasm_smoke.bin
 ~~~
 
-See docs/NASM-INTEGRATION.md.
+The full assembler is not yet ported into the running kernel. F5 continues to use the safe in-kernel subset; see docs/NASM-INTEGRATION.md.
 
 ### Hardware compatibility
 

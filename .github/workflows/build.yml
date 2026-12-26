@@ -23,8 +23,10 @@ jobs:
         run: grub-file --is-x86-multiboot2 build/asmp-kernel.elf
       - name: Assemble real NASM smoke program
         run: |
-          chmod +x tools/asmp-nasm-build.sh
+          chmod +x tools/asmp-nasm-build.sh tools/asmp-nasm-assemble.sh
           tools/asmp-nasm-build.sh examples/nasm_smoke.asm build/nasm_smoke.bin
+          tools/asmp-nasm-assemble.sh elf64 examples/nasm_full_smoke.asm build/nasm_full_smoke.o
+          readelf -h build/nasm_full_smoke.o | grep -q 'ELF64'
       - name: Prepare disposable FAT32 USB mass-storage image
         run: |
           truncate -s 64M build/usb-test.img
