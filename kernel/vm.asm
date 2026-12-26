@@ -195,7 +195,8 @@ vm_split_large_pde:
 
 .already_split:
     mov rax, [r13]
-    and rax, 0x000FFFFFFFFFF000
+    mov rdx, 0x000FFFFFFFFFF000
+    and rax, rdx
     jmp .split_done
 .split_failed:
     xor eax, eax
@@ -430,7 +431,8 @@ vm_translate:
     mov rax, [rbx]
     test al, 1
     jz .translate_failed
-    and rax, 0x000FFFFFFFFFF000
+    mov rdx, 0x000FFFFFFFFFF000
+    and rax, rdx
     mov rdx, r12
     and rdx, 0xFFF
     or rax, rdx
