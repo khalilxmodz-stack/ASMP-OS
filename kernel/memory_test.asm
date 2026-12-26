@@ -12,6 +12,7 @@ extern vm_unmap_page
 extern vm_translate
 extern pmm_get_free_page_count
 extern screen_print
+extern screen_print_hex64
 
 ; CI-only stress test. The exhaustion phase stores its free-list links inside
 ; the allocated pages, so the test needs no second large allocation buffer.
@@ -25,84 +26,84 @@ memory_selftest:
     ; Allocate two distinct, zeroed frames.
     call alloc_page
     test rax, rax
-    jz .test_failed
+    jz near .test_failed
     mov r12, rax
     test r12, 0xFFF
-    jnz .test_failed
+    jnz near .test_failed
     cmp qword [r12], 0
-    jne .test_failed
+    jne near .test_failed
 
     call alloc_page
     test rax, rax
-    jz .test_failed
+    jz near .test_failed
     mov r13, rax
     cmp r12, r13
-    je .test_failed
+    je near .test_failed
     test r13, 0xFFF
-    jnz .test_failed
+    jnz near .test_failed
 
     mov qword [r12], 0x41534D50
     mov qword [r13], 0x4D454D32
     cmp qword [r12], 0x41534D50
-    jne .test_failed
+    jne near .test_failed
     cmp qword [r13], 0x4D454D32
-    jne .test_failed
+    jne near .test_failed
 
     ; A normal free must succeed; a second free of the same page must fail.
     mov rdi, r12
     call free_page
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
     mov rdi, r12
     call free_page
     test eax, eax
-    jnz .test_failed
+    jnz near .test_failed
     mov rdi, r13
     call free_page
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
 
     ; Verify the page-backed heap returns a real, aligned allocation.
     mov edi, 257
     call kmalloc
     test rax, rax
-    jz .test_failed
+    jz near .test_failed
     test rax, 0xF
-    jnz .test_failed
+    jnz near .test_failed
     mov qword [rax], 0x48454150
     cmp qword [rax], 0x48454150
-    jne .test_failed
+    jne near .test_failed
     mov r14, rax
     mov rdi, r14
     call kfree
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
     mov rdi, r14
     call kfree
     test eax, eax
-    jnz .test_failed
+    jnz near .test_failed
     mov edi, 257
     call kmalloc
     cmp rax, r14
-    jne .test_failed
+    jne near .test_failed
     mov rdi, rax
     call kfree
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
     lea rdi, [msg_kfree_pass]
     call screen_print
 
     ; Exercise a real 4 KiB mapping in a previously unused 192 GiB VA window.
     call alloc_page
     test rax, rax
-    jz .test_failed
+    jz near .test_failed
     mov r14, rax
     mov rdi, 0x0000003000000000
     mov rsi, r14
     mov rdx, 0x8000000000000003
     call vm_map_page
     test eax, eax
-    jnz .vm_map_failed
+    jnz near .vm_map_failed
     lea rdi, [msg_vm_map_pass]
     call screen_print
     mov rdi, 0x0000003000000000
@@ -118,23 +119,23 @@ memory_selftest:
     call screen_print_hex64
     mov rax, r12
     cmp rax, r14
-    jne .vm_translate_failed
+    jne near .vm_translate_failed
     lea rdi, [msg_vm_translate_pass]
     call screen_print
     mov rdi, 0x0000003000000000
     call vm_unmap_page
     cmp rax, r14
-    jne .vm_unmap_failed
+    jne near .vm_unmap_failed
     lea rdi, [msg_vm_unmap_pass]
     call screen_print
     mov rdi, 0x0000003000000000
     call vm_translate
     test rax, rax
-    jnz .vm_stale_mapping
+    jnz near .vm_stale_mapping
     mov rdi, r14
     call free_page
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
     lea rdi, [msg_vm_pass]
     call screen_print
 
@@ -150,7 +151,7 @@ memory_selftest:
 .exhaust_loop:
     call alloc_page
     test rax, rax
-    jz .exhaust_complete
+    jz near .exhaust_complete
     mov [rax], r12
     mov r12, rax
     inc r13
@@ -158,31 +159,31 @@ memory_selftest:
 
 .exhaust_complete:
     test r13, r13
-    jz .test_failed
+    jz near .test_failed
     ; The allocator must return NULL after all available frames are consumed.
     call alloc_page
     test rax, rax
-    jnz .test_failed
+    jnz near .test_failed
 
     ; Return every frame and verify the free-page count is restored.
 .reclaim_loop:
     test r12, r12
-    jz .reclaim_done
+    jz near .reclaim_done
     mov r14, [r12]
     mov rdi, r12
     call free_page
     cmp eax, 1
-    jne .test_failed
+    jne near .test_failed
     mov r12, r14
     dec r13
     jmp .reclaim_loop
 
 .reclaim_done:
     test r13, r13
-    jnz .test_failed
+    jnz near .test_failed
     call pmm_get_free_page_count
     cmp rax, r15
-    jne .test_failed
+    jne near .test_failed
     lea rdi, [msg_exhaust_pass]
     call screen_print
     xor eax, eax
